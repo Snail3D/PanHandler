@@ -30,6 +30,24 @@ export function coins_json(): string;
 export function fit_coin_json(rgba: Uint8Array | number[], width: number, height: number, seed_x: number, seed_y: number): string;
 
 /**
+ * Formats one length with the app's rules, so the UI never re-implements them.
+ */
+export function format_length_json(value: number, unit: string, system: string): string;
+
+/**
+ * The palette for one mode, as `[{"main": "#3B82F6", "name": "Blue"}, ...]`.
+ */
+export function palette_json(mode: string): string;
+
+/**
+ * Measures every measurement in a session, formatted for display.
+ *
+ * `depths` is a parallel array of depth values (in the calibration unit); pass `null` entries
+ * where no depth was entered.
+ */
+export function read_session_json(session_json: string, depths_json: string, unit_system: string): string;
+
+/**
  * Coin search, matching the app's `searchCoins`.
  */
 export function search_coins_json(query: string): string;
@@ -48,6 +66,9 @@ export interface InitOutput {
     readonly coin_by_name_json: (a: number, b: number) => [number, number];
     readonly coins_json: () => [number, number];
     readonly fit_coin_json: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
+    readonly format_length_json: (a: number, b: number, c: number, d: number, e: number) => [number, number];
+    readonly palette_json: (a: number, b: number) => [number, number];
+    readonly read_session_json: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
     readonly search_coins_json: (a: number, b: number) => [number, number];
     readonly version: () => [number, number];
     readonly __wbindgen_externrefs: WebAssembly.Table;

@@ -1,9 +1,13 @@
-//! PanHandler core: coin table, coin auto-fit, measurement maths and the SolidCraft bundle.
+//! PanHandler core: coin table, coin auto-fit, the measurement engine, value formatting and
+//! the SolidCraft bundle.
 //!
-//! The TypeScript app (`src/utils/`) is the reference implementation; this crate is the same
-//! behaviour in Rust so a CLI, a wasm build or a native front end can share it.
+//! The TypeScript app (`src/utils/`, `src/components/DimensionOverlay.tsx`) is the reference;
+//! this crate is the same behaviour in Rust so the web app, the CLI and any native front end
+//! share one implementation.
 
 pub mod coins;
 pub mod fit;
+pub mod format;
 pub mod geometry;
+pub mod measure;
 pub mod solidcraft;

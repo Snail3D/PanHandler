@@ -1,0 +1,17 @@
+#!/bin/sh
+# Deploy the web app with a build stamp, so a browser can never run a stale bundle.
+set -eu
+cd "$(dirname "$0")"
+
+STAMP=$(cat app.js style.css wasm/panhandler.js wasm/panhandler_bg.wasm | shasum -a 256 | cut -c1-10)
+
+stamp() { sed -i '' "s|?v=[A-Za-z0-9]*|?v=$STAMP|g" "$1"; }
+unstamp() { sed -i '' "s|?v=$STAMP|?v=BUILD|g" "$1"; }
+
+stamp index.html
+stamp app.js
+echo "build $STAMP"
+npx wrangler pages deploy . --project-name panhandler --branch main
+
+unstamp index.html
+unstamp app.js

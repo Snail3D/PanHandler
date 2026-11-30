@@ -9,8 +9,9 @@
 //! match `src/utils/solidcraftBundle.ts` and the TypeScript app can consume them unchanged.
 
 use panhandler_core::fit::{fit_coin, FitOptions, GrayImage};
-use panhandler_core::solidcraft::build_bundle;
 use panhandler_core::geometry;
+use panhandler_core::measure::{palette, read_measurement_in};
+use panhandler_core::solidcraft::build_bundle;
 use wasm_bindgen::prelude::*;
 
 /// A JSON-encoded result. `{ "ok": true, ... }` or `{ "ok": false, "error": "..." }`.
@@ -105,6 +106,67 @@ pub fn build_bundle_json(session_json: &str, thickness_mm: f64, photo_base64: Op
         })),
         "curves": bundle.curves,
     }))
+}
+
+/// Measures every measurement in a session, formatted for display.
+///
+/// `depths` is a parallel array of depth values (in the calibration unit); pass `null` entries
+/// where no depth was entered.
+#[wasm_bindgen]
+pub fn read_session_json(session_json: &str, depths_json: &str, unit_system: &str) -> String {
+    let session: geometry::Session = match serde_json::from_str(session_json) {
+        Ok(s) => s,
+        Err(e) => return error(format!("session: {e}")),
+    };
+    let depths: Vec<Option<f64>> = match serde_json::from_str(depths_json) {
+        Ok(d) => d,
+        Err(e) => return error(format!("depths: {e}")),
+    };
+
+    let system = panhandler_core::format::UnitSystem::parse(unit_system);
+    let readings: Vec<serde_json::Value> = session
+        .measurements
+        .iter()
+        .enumerate()
+        .map(|(i, m)| match read_measurement_in(&session, m, i, depths.get(i).copied().flatten(), system) {
+            Some(r) => serde_json::json!({
+                "id": m.id,
+                "mode": m.mode,
+                "text": r.text,
+                "area": r.area,
+                "volume": r.volume,
+                "value": r.value,
+                "color": r.color,
+            }),
+            None => serde_json::json!({ "id": m.id, "mode": m.mode, "text": "—" }),
+        })
+        .collect();
+
+    json(&serde_json::json!({ "ok": true, "readings": readings }))
+}
+
+/// The palette for one mode, as `[{"main": "#3B82F6", "name": "Blue"}, ...]`.
+#[wasm_bindgen]
+pub fn palette_json(mode: &str) -> String {
+    use panhandler_core::geometry::MeasurementMode;
+    let mode = match mode {
+        "distance" => MeasurementMode::Distance,
+        "angle" => MeasurementMode::Angle,
+        "circle" => MeasurementMode::Circle,
+        "rectangle" => MeasurementMode::Rectangle,
+        "freehand" => MeasurementMode::Freehand,
+        _ => MeasurementMode::Polygon,
+    };
+    json(&palette(mode))
+}
+
+/// Formats one length with the app's rules, so the UI never re-implements them.
+#[wasm_bindgen]
+pub fn format_length_json(value: f64, unit: &str, system: &str) -> String {
+    use panhandler_core::format::{format_length, UnitSystem};
+    use panhandler_core::geometry::Unit;
+    let text = format_length(value, Unit::from_str_lossy(unit), UnitSystem::parse(system));
+    json(&serde_json::json!({ "ok": true, "text": text }))
 }
 
 /// The coin table as JSON, for the web app's picker.

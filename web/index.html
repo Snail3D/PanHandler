@@ -2,104 +2,155 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>PanHandler — measure from a photo, build in SolidCraft</title>
-<meta name="description" content="Coin-calibrated measurements from a photo, exported to SolidCraft as a millimetre-accurate DXF plus a parametric build script.">
-<meta name="theme-color" content="#0b0b0f">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>PanHandler</title>
+<meta name="description" content="Measure anything from a photo with a coin. Distances, angles, circles, areas, freehand outlines.">
+<meta name="theme-color" content="#000000">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
 <link rel="stylesheet" href="./style.css">
 </head>
 <body>
-<header>
-  <div class="brand">
-    <span class="logo" aria-hidden="true"></span>
-    <div>
-      <h1>PanHandler</h1>
-      <p class="tagline">Coin-calibrated measurement → SolidCraft, at true millimetre scale.</p>
+
+<!-- Quote screen: tap to begin, exactly like the app's intro -->
+<section id="screen-quote" class="screen active">
+  <div class="quote-inner">
+    <blockquote id="quote-text">Measure twice.</blockquote>
+    <p class="quote-author" id="quote-author">—</p>
+  </div>
+  <p class="tap-hint">Tap to continue</p>
+</section>
+
+<!-- Camera / photo screen -->
+<section id="screen-photo" class="screen">
+  <header class="bar">
+    <div class="bar-title">PanHandler</div>
+    <button id="btn-help" class="icon" aria-label="Help">?</button>
+  </header>
+
+  <div class="photo-body">
+    <div class="photo-target" id="photo-target">
+      <p class="photo-hint">Choose a photo to measure</p>
+      <label class="pick">
+        <input type="file" id="photo-input" accept="image/*" capture="environment">
+        <span>Camera</span>
+      </label>
+      <label class="pick secondary">
+        <input type="file" id="library-input" accept="image/*">
+        <span>Library</span>
+      </label>
     </div>
   </div>
-  <nav>
-    <a href="#measure">Measure</a>
-    <a href="#export">Export</a>
-    <a href="#about">How it works</a>
-  </nav>
-</header>
 
-<main>
-  <section id="measure" class="panel">
-    <div class="panel-head">
-      <h2>1 · Photo and coin</h2>
-      <p class="hint">Drop a photo, pick the coin, tap the coin. Everything downstream is millimetres.</p>
+  <footer class="bar bottom">
+    <p class="fine">Coin-calibrated. Lay the coin flat, next to what you are measuring.</p>
+  </footer>
+</section>
+
+<!-- Calibration screen: pick the coin, tap it, lock in -->
+<section id="screen-calibrate" class="screen">
+  <header class="bar">
+    <button id="cal-back" class="icon" aria-label="Back">‹</button>
+    <div class="bar-title">Calibrate</div>
+    <button id="cal-pick-coin" class="chip" aria-label="Choose coin">Quarter</button>
+  </header>
+
+  <div class="canvas-wrap">
+    <canvas id="cal-canvas"></canvas>
+    <div class="cal-readout">
+      <p id="cal-coin-name">Quarter</p>
+      <p id="cal-coin-dia" class="fine">24.26 mm</p>
+      <p id="cal-status" class="fine status">Tap the coin to find its edge</p>
     </div>
+  </div>
 
-    <div class="controls">
-      <label class="file">
-        <input type="file" id="photo" accept="image/*">
-        <span>Choose photo</span>
-      </label>
-
-      <label class="coin">
-        <span>Coin</span>
-        <select id="coin"></select>
-      </label>
-
-      <label class="num">
-        <span>Thickness (mm)</span>
-        <input type="number" id="thickness" value="3" min="0.2" max="200" step="0.2">
-      </label>
+  <footer class="cal-footer">
+    <div class="zoom-row">
+      <button id="cal-zoom-out" class="icon" aria-label="Zoom out">−</button>
+      <span id="cal-zoom" class="fine">1.00×</span>
+      <button id="cal-zoom-in" class="icon" aria-label="Zoom in">+</button>
     </div>
+    <button id="cal-lock" class="primary">LOCK IN</button>
+  </footer>
+</section>
 
-    <div class="stage-wrap">
-      <canvas id="stage" aria-label="Photo with the coin and measured outline"></canvas>
-      <p id="status" class="status" role="status">Choose a photo to begin.</p>
+<!-- Coin picker sheet -->
+<section id="sheet-coin" class="sheet">
+  <div class="sheet-inner">
+    <header class="sheet-head">
+      <h2>Choose your coin</h2>
+      <button id="coin-close" class="icon" aria-label="Close">✕</button>
+    </header>
+    <input id="coin-search" class="search" type="search" placeholder="Search 658 coins…" autocomplete="off">
+    <div id="coin-list" class="coin-list"></div>
+  </div>
+</section>
+
+<!-- Measurement screen -->
+<section id="screen-measure" class="screen">
+  <header class="bar">
+    <button id="measure-back" class="icon" aria-label="New photo">‹</button>
+    <div class="cal-chip" id="cal-chip">Quarter • 24.26mm</div>
+    <button id="unit-toggle" class="chip" aria-label="Unit system">mm</button>
+  </header>
+
+  <div class="canvas-wrap">
+    <canvas id="measure-canvas"></canvas>
+    <div id="labels" class="labels"></div>
+  </div>
+
+  <footer class="measure-footer">
+    <nav class="modes" role="tablist">
+      <button class="mode" data-mode="distance" role="tab">Distance</button>
+      <button class="mode" data-mode="angle" role="tab">Angle</button>
+      <button class="mode" data-mode="circle" role="tab">Circle</button>
+      <button class="mode" data-mode="rectangle" role="tab">Rect</button>
+      <button class="mode" data-mode="freehand" role="tab">Free</button>
+    </nav>
+
+    <div class="actions">
+      <button id="act-undo" class="chip">Undo</button>
+      <button id="act-clear" class="chip">Clear</button>
+      <button id="act-share" class="chip primary-chip">Share</button>
+      <button id="act-cad" class="chip">CAD</button>
     </div>
+  </footer>
+</section>
 
-    <p class="hint" id="fit-hint">Tap the coin's centre in the photo — the edge is measured, not eyeballed.</p>
-  </section>
+<!-- Help sheet -->
+<section id="sheet-help" class="sheet">
+  <div class="sheet-inner">
+    <header class="sheet-head">
+      <h2>How it works</h2>
+      <button id="help-close" class="icon" aria-label="Close">✕</button>
+    </header>
+    <ol class="help-list">
+      <li>Lay a coin flat beside what you are measuring, in the same photo.</li>
+      <li>Pick the coin, then tap it — its edge is measured, so the scale is real.</li>
+      <li>Measure: tap two points for a distance, three for an angle, drag for a circle or rectangle, trace for freehand.</li>
+      <li>Swipe the mode row left or right to cycle tools.</li>
+      <li>CAD hands the outline to SolidCraft as a millimetre DXF plus a parametric build script.</li>
+    </ol>
+  </div>
+</section>
 
-  <section id="export" class="panel">
-    <div class="panel-head">
-      <h2>2 · Export to SolidCraft</h2>
-      <p class="hint">Three files: the geometry, a trace sheet, and the build script.</p>
+<!-- Export result -->
+<section id="sheet-export" class="sheet">
+  <div class="sheet-inner">
+    <header class="sheet-head">
+      <h2 id="export-title">SolidCraft bundle</h2>
+      <button id="export-close" class="icon" aria-label="Close">✕</button>
+    </header>
+    <div id="export-readout" class="export-readout"></div>
+    <div class="export-buttons">
+      <button id="dl-dxf" class="primary">Download .dxf</button>
+      <button id="dl-script">Download .solidcraft.json</button>
+      <button id="dl-svg">Download -trace.svg</button>
     </div>
-    <div class="readout" id="readout">
-      <div><span>Scale</span><strong id="r-scale">—</strong></div>
-      <div><span>Size</span><strong id="r-size">—</strong></div>
-      <div><span>Curves</span><strong id="r-curves">—</strong></div>
-      <div><span>Coin</span><strong id="r-coin">—</strong></div>
-    </div>
-    <div class="buttons">
-      <button id="dl-dxf" disabled>Download .dxf</button>
-      <button id="dl-script" disabled>Download .solidcraft.json</button>
-      <button id="dl-svg" disabled>Download -trace.svg</button>
-    </div>
-    <pre id="command" class="command" hidden></pre>
-  </section>
+    <pre id="export-command" class="command"></pre>
+  </div>
+</section>
 
-  <section id="about" class="panel prose">
-    <h2>How it works</h2>
-    <p>
-      A coin of known diameter fixes the scale: the app finds the coin's edge in the photo
-      (a radial-gradient circle fit, not a hand-placed circle), so <em>pixels per millimetre</em>
-      comes from the coin itself. Measured outlines are then converted to millimetres and written
-      as a DXF with <code>$INSUNITS = 4</code>, which SolidCraft reads at 1:1.
-    </p>
-    <p>
-      The generated script keeps the part parametric. The coin circle is a construction
-      dimension named <code>coin_d</code>; a <code>solid.scale</code> multiplies X and Y by
-      <code>coin_d / traced</code> and leaves Z alone. Change <code>coin_d</code> to another coin's
-      diameter and the part rescales about the coin centre while the thickness stays put.
-    </p>
-    <p class="muted">
-      All geometry runs in WebAssembly built from the same Rust core the CLI uses
-      (<code>rust/panhandler-core</code>); nothing is uploaded.
-    </p>
-  </section>
-</main>
-
-<footer>
-  <p>PanHandler · <span id="build">—</span></p>
-</footer>
-
-<script type="module" src="./app.js"></script>
+<script type="module" src="./app.js?v=BUILD"></script>
 </body>
 </html>

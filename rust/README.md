@@ -85,3 +85,32 @@ Pages project `panhandler` (account `d07fa44edc565e1d301df3c287991f93`), zone
 
 `web/_headers` must keep `application/wasm` on `*.wasm` only: a `/*` rule in that folder
 also served the JS module as wasm and the app failed to import.
+
+## What the web app is
+
+`web/` is the app, not a demo: quote screen → photo → calibrate (tap the coin) → measure →
+share or export to SolidCraft. Five tools, the same ones the iOS app has:
+
+| Tool | Gesture | Reading |
+|---|---|---|
+| Distance | two taps | `49.5 mm` |
+| Angle | three taps | `45.0°` |
+| Circle | drag from centre | `⌀ 24 mm` |
+| Rectangle | drag a corner to corner | `63.5 mm × 47.5 mm` |
+| Freehand | trace a path, closed by returning | `124.5 mm (A: 12.3 cm²)` |
+
+Values, units and colours come from `panhandler-core` (`format.rs`, `measure.rs`), so the
+browser and the CLI print identical strings. Tapping a label renames it and offers a depth,
+which turns the area into a volume; the `mm`/`in` chip re-reads everything in imperial.
+
+### Deploying
+
+```bash
+cd web && ./deploy.sh
+```
+
+`deploy.sh` stamps `?v=<hash>` onto `app.js` and the wasm URL. Both are required: Pages serves
+HTML with `must-revalidate`, but a browser that already holds `/wasm/panhandler_bg.wasm`
+will keep using it, and the glue then calls exports the cached binary does not have
+(`wasm.read_session_json is not a function`). The stamp changes whenever any of the app files
+or the wasm changes.
