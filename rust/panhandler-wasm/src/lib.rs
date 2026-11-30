@@ -169,6 +169,22 @@ pub fn format_length_json(value: f64, unit: &str, system: &str) -> String {
     json(&serde_json::json!({ "ok": true, "text": text }))
 }
 
+/// The camera level from device tilt: bubble position, glow and the nudge to show.
+#[wasm_bindgen]
+pub fn level_json(beta: f64, gamma: f64) -> String {
+    json(&panhandler_core::level::read_level(beta, gamma))
+}
+
+/// Screen → image coordinates under a pinch/pan/rotate transform.
+#[wasm_bindgen]
+pub fn to_image_json(screen_x: f64, screen_y: f64, scale: f64, tx: f64, ty: f64, rotation: f64) -> String {
+    use panhandler_core::geometry::PixelPoint;
+    use panhandler_core::transform::Transform;
+    let t = Transform { scale, translate_x: tx, translate_y: ty, rotation };
+    let p = t.to_image(PixelPoint { x: screen_x, y: screen_y });
+    json(&serde_json::json!({ "ok": true, "x": p.x, "y": p.y }))
+}
+
 /// The session theme for an index, so the web build wears the app's colours.
 #[wasm_bindgen]
 pub fn theme_json(index: u32) -> String {

@@ -8,6 +8,7 @@ import init, {
   build_bundle_json,
   detect_polygon_json,
   fit_coin_json,
+  level_json,
   read_session_json,
   snap_json,
   theme_json,
@@ -44,8 +45,11 @@ const state = {
   dragging: false,
   dragStart: null,
   unitSystem: 'metric',
-  zoom: 1,
-  pan: { x: 0, y: 0 },
+  // Photo transform, as ZoomableImageV2 holds it: translate → scale → rotate.
+  transform: { scale: 1, translateX: 0, translateY: 0, rotation: 0 },
+  // Points being dragged by a pinch/pan, in screen space.
+  pointers: new Map(),
+  gesture: null,
   view: { scale: 1, offsetX: 0, offsetY: 0, dpr: 1 },
   labelTarget: null,
   bundle: null,
@@ -94,11 +98,14 @@ function layoutCanvas(canvas) {
   canvas.height = Math.round(rect.height * dpr);
 
   const contain = Math.min(rect.width / img.width, rect.height / img.height);
-  const scale = contain * state.zoom;
+  const t = state.transform;
+  const scale = contain * t.scale;
   state.view = {
+    // The fitted scale, so screen = image * scale * zoom + offset.
+    base: contain,
     scale,
-    offsetX: (rect.width - img.width * scale) / 2 + state.pan.x,
-    offsetY: (rect.height - img.height * scale) / 2 + state.pan.y,
+    offsetX: (rect.width - img.width * scale) / 2 + t.translateX,
+    offsetY: (rect.height - img.height * scale) / 2 + t.translateY,
     dpr,
   };
 }
@@ -110,19 +117,37 @@ const toCanvas = (p) => ({
 
 function toImage(clientX, clientY, canvas) {
   const rect = canvas.getBoundingClientRect();
+  const v = state.view;
+  // view.scale is CSS px per image px, already including the pinch zoom, and the offsets
+  // are CSS px. So: undo rotation about the canvas centre, then translate, then scale.
+  const sx = clientX - rect.left - rect.width / 2;
+  const sy = clientY - rect.top - rect.height / 2;
+  const r = -state.transform.rotation;
+  const cos = Math.cos(r);
+  const sin = Math.sin(r);
+  const rx = sx * cos - sy * sin;
+  const ry = sx * sin + sy * cos;
   return {
-    x: (clientX - rect.left - state.view.offsetX) / state.view.scale,
-    y: (clientY - rect.top - state.view.offsetY) / state.view.scale,
+    x: (rx + rect.width / 2 - v.offsetX) / v.scale,
+    y: (ry + rect.height / 2 - v.offsetY) / v.scale,
   };
 }
 
 function paintImage(ctx, canvas) {
   if (!state.image) return;
   const { scale, offsetX, offsetY, dpr } = state.view;
+  const rect = canvas.getBoundingClientRect();
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.fillStyle = '#000';
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.fillRect(0, 0, rect.width, rect.height);
+
+  // translate → scale → rotate, as ZoomableImageV2 composes it, about the canvas centre.
+  ctx.save();
+  ctx.translate(rect.width / 2, rect.height / 2);
+  ctx.rotate(state.transform.rotation);
+  ctx.translate(-rect.width / 2, -rect.height / 2);
   ctx.drawImage(state.image, offsetX, offsetY, state.image.width * scale, state.image.height * scale);
+  ctx.restore();
 }
 
 // ---------------------------------------------------------------- calibration
@@ -363,71 +388,183 @@ function sessionJson() {
 
 // ---------------------------------------------------------------- interaction
 
-function beginMeasureCanvas() {
-  const canvas = $('measure-canvas');
+/**
+ * Pinch, pan and rotate on a canvas, mirroring ZoomableImageV2:
+ * one finger pans (calibration only), two fingers pinch and rotate, scale clamps 1–35.
+ */
+function attachGestures(canvas, { onTap, singleFingerPan = false, redraw }) {
+  const points = new Map();
+  let gesture = null;
+
+  const distance = (a, b) => Math.hypot(b.x - a.x, b.y - a.y);
+  const angle = (a, b) => Math.atan2(b.y - a.y, b.x - a.x);
+
+  const beginPinch = () => {
+    const [a, b] = [...points.values()];
+    gesture = {
+      kind: 'pinch',
+      distance: distance(a, b),
+      angle: angle(a, b),
+      scale: state.transform.scale,
+      rotation: state.transform.rotation,
+    };
+  };
 
   canvas.addEventListener('pointerdown', (event) => {
-    if (!state.image) return;
-    canvas.setPointerCapture(event.pointerId);
-    const p = toImage(event.clientX, event.clientY, canvas);
+    points.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    canvas.style.touchAction = 'none';
 
-    // Tap a measurement's badge to edit it, rather than starting a new point there.
-    const hit = hitLabel(event.clientX, event.clientY);
-    if (hit !== null && !state.points.length) {
-      openLabel(hit);
-      return;
+    if (points.size === 2) {
+      // The second finger turns whatever was happening into a pinch, and any pan it had
+      // already applied stays applied.
+      beginPinch();
+    } else if (points.size === 1) {
+      gesture = {
+        kind: singleFingerPan ? 'pan' : 'tap',
+        startX: event.clientX,
+        startY: event.clientY,
+        tx: state.transform.translateX,
+        ty: state.transform.translateY,
+        moved: 0,
+      };
+    } else {
+      // A third finger: ignore it, but keep the pinch anchored on the first two.
+      points.delete(event.pointerId);
     }
-
-    if (['circle', 'rectangle', 'freehand'].includes(state.mode)) {
-      state.dragging = true;
-      state.dragStart = p;
-      state.points = [p];
-      return;
-    }
-
-    // distance / angle: discrete taps, with alignment snap on the second point
-    let point = p;
-    if (state.points.length === 1) {
-      const s = JSON.parse(snap_json(state.points[0].x, state.points[0].y, p.x, p.y));
-      if (s.snapped) point = { x: s.x, y: s.y };
-    }
-    state.points.push(point);
-    if (state.points.length >= NEEDED[state.mode]) completeMeasurement();
-    else paintMeasure();
   });
 
   canvas.addEventListener('pointermove', (event) => {
-    if (!state.image) return;
-    const p = toImage(event.clientX, event.clientY, canvas);
+    if (!points.has(event.pointerId)) return;
+    points.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    if (!gesture) return;
 
-    if (state.dragging) {
-      if (state.mode === 'freehand') state.points.push(p);
-      else state.points = [state.dragStart, p];
-      paintMeasure();
+    if (gesture.kind === 'pinch') {
+      if (points.size < 2) return;
+      const [a, b] = [...points.values()];
+      state.transform.scale = Math.min(35, Math.max(1, gesture.scale * (distance(a, b) / gesture.distance)));
+      state.transform.rotation = gesture.rotation + (angle(a, b) - gesture.angle);
+      redraw();
       return;
     }
 
-    if (state.points.length === 1) {
-      const s = JSON.parse(snap_json(state.points[0].x, state.points[0].y, p.x, p.y));
-      state.snapped = s.snapped;
-      state.cursor = s.snapped ? { x: s.x, y: s.y } : p;
-      paintMeasure();
+    if (gesture.kind === 'pan' || gesture.kind === 'tap') {
+      // While a second finger may still be arriving, hold the pan back: a pinch moves
+      // both fingers at once, and the first move must not be read as a pan.
+      if (points.size === 1 && event.pointerType === 'touch' && gesture.moved === 0) {
+        gesture.pending = { x: event.clientX, y: event.clientY };
+        return;
+      }
+      const dx = event.clientX - gesture.startX;
+      const dy = event.clientY - gesture.startY;
+      gesture.moved = Math.hypot(dx, dy);
+      if (gesture.kind === 'pan' || gesture.moved > 6) {
+        state.transform.translateX = gesture.tx + dx;
+        state.transform.translateY = gesture.ty + dy;
+        redraw();
+      }
     }
   });
 
-  canvas.addEventListener('pointerup', (event) => {
-    if (!state.dragging) return;
-    state.dragging = false;
-    const p = toImage(event.clientX, event.clientY, canvas);
+  const finish = (event) => {
+    const wasSingle = points.size === 1;
+    points.delete(event.pointerId);
 
-    if (state.mode === 'circle' || state.mode === 'rectangle') {
-      state.points = [state.dragStart, p];
-      if (Math.hypot(p.x - state.dragStart.x, p.y - state.dragStart.y) > 3) completeMeasurement();
-      else state.points = [];
-    } else if (state.mode === 'freehand') {
-      if (state.points.length > 2) completeMeasurement(true);
-      else state.points = [];
+    // A short press is a tap even when the surface also pans: the app's calibration screen
+    // both taps to fit the coin and drags to move the photo.
+    const shortPress = gesture && gesture.moved < 6 && wasSingle && event.type === 'pointerup';
+    if (shortPress && (gesture.kind === 'tap' || gesture.kind === 'pan')) {
+      onTap?.(event.clientX, event.clientY);
     }
+
+    if (points.size === 1) {
+      // Dropping to one finger continues as a pan from where it is.
+      const [remaining] = [...points.values()];
+      gesture = {
+        kind: 'pan',
+        startX: remaining.x,
+        startY: remaining.y,
+        tx: state.transform.translateX,
+        ty: state.transform.translateY,
+        moved: 0,
+      };
+    } else {
+      gesture = null;
+    }
+    redraw();
+  };
+  canvas.addEventListener('pointerup', finish);
+  canvas.addEventListener('pointercancel', finish);
+
+  canvas.addEventListener('wheel', (event) => {
+    event.preventDefault();
+    const factor = event.deltaY < 0 ? 1.12 : 0.9;
+    state.transform.scale = Math.min(35, Math.max(1, state.transform.scale * factor));
+    redraw();
+  }, { passive: false });
+}
+
+function beginMeasureCanvas() {
+  const canvas = $('measure-canvas');
+
+  // Measure screen: a tap places a point (or drags a shape), two fingers pinch/pan/rotate.
+  attachGestures(canvas, {
+    redraw: paintMeasure,
+    onTap: (cx, cy) => {
+      if (!state.image) return;
+      const p = toImage(cx, cy, canvas);
+
+      // A tap on a measurement's badge edits it, rather than starting a new point there.
+      const hit = hitLabel(cx, cy);
+      if (hit !== null && !state.points.length) {
+        openLabel(hit);
+        return;
+      }
+
+      // circle / rectangle: first tap sets the corner, second completes it.
+      if (state.mode === 'circle' || state.mode === 'rectangle') {
+        if (!state.points.length) {
+          state.points = [p];
+          paintMeasure();
+        } else {
+          state.points = [state.points[0], p];
+          if (Math.hypot(p.x - state.points[0].x, p.y - state.points[0].y) > 3) completeMeasurement();
+          else state.points = [];
+        }
+        return;
+      }
+
+      // distance / angle: discrete taps, with alignment snap on the second point.
+      let point = p;
+      if (state.points.length === 1) {
+        const s = JSON.parse(snap_json(state.points[0].x, state.points[0].y, p.x, p.y));
+        if (s.snapped) point = { x: s.x, y: s.y };
+      }
+      state.points.push(point);
+      if (state.points.length >= NEEDED[state.mode]) completeMeasurement();
+      else paintMeasure();
+    },
+  });
+
+  // Freehand is a drag, so it keeps its own pointer tracking on top of the gesture layer.
+  let tracing = false;
+  canvas.addEventListener('pointerdown', (event) => {
+    state.pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    if (!state.image || state.mode !== 'freehand' || event.isPrimary === false) return;
+    if (state.pointers.size > 1) return;
+    tracing = true;
+    state.points = [toImage(event.clientX, event.clientY, canvas)];
+  });
+  canvas.addEventListener('pointermove', (event) => {
+    if (!tracing) return;
+    state.points.push(toImage(event.clientX, event.clientY, canvas));
+    paintMeasure();
+  });
+  canvas.addEventListener('pointerup', (event) => {
+    state.pointers.delete(event.pointerId);
+    if (!tracing) return;
+    tracing = false;
+    if (state.points.length > 2) completeMeasurement(true);
+    else state.points = [];
     paintMeasure();
   });
 }
@@ -631,8 +768,7 @@ function wire() {
     state.pxPerMm = 0;
     state.measurements = [];
     state.points = [];
-    state.zoom = 1;
-    state.pan = { x: 0, y: 0 };
+    state.transform = { scale: 1, translateX: 0, translateY: 0, rotation: 0 };
     $('cal-status').textContent = "Match the coin's outer edge";
     $('cal-status').className = 'cal-status';
     $('cal-zoom').textContent = '1.00×';
@@ -643,16 +779,18 @@ function wire() {
   $('library-input').addEventListener('change', onFile);
 
   const calCanvas = $('cal-canvas');
-  calCanvas.addEventListener('pointerdown', (e) => {
-    if (state.image) fitCoinAt(toImage(e.clientX, e.clientY, calCanvas));
+  attachGestures(calCanvas, {
+    singleFingerPan: true,
+    redraw: () => {
+      $('cal-zoom').textContent = `${state.transform.scale.toFixed(2)}×`;
+      paintCalibrate();
+    },
+    onTap: (x, y) => {
+      if (!state.image) return;
+      const p = toImage(x, y, calCanvas);
+      fitCoinAt(p);
+    },
   });
-  // Pinch-free zoom: wheel and the two-finger gesture both scale the photo.
-  calCanvas.addEventListener('wheel', (e) => {
-    e.preventDefault();
-    state.zoom = Math.min(6, Math.max(1, state.zoom * (e.deltaY < 0 ? 1.12 : 0.9)));
-    $('cal-zoom').textContent = `${state.zoom.toFixed(2)}×`;
-    paintCalibrate();
-  }, { passive: false });
 
   $('cal-back').addEventListener('click', () => show('screen-camera'));
   $('cal-coin-btn').addEventListener('click', () => {
@@ -721,22 +859,63 @@ function wire() {
     if ($('screen-measure').classList.contains('active')) { paintMeasure(); refreshReadings(); }
   });
 
-  // The level bubble follows the pointer tilt on a device with motion sensors.
-  if (window.DeviceOrientationEvent) {
-    window.addEventListener('deviceorientation', (e) => {
-      const bubble = $('bubble');
-      const gamma = Math.max(-30, Math.min(30, e.gamma ?? 0));
-      bubble.style.transform = `translateX(${(gamma / 30) * 55}px)`;
-      const guidance = $('guidance');
-      if (Math.abs(gamma) < 3) {
-        guidance.textContent = 'Level';
-        guidance.classList.add('show');
-      } else {
-        guidance.textContent = gamma > 0 ? 'Tilt left' : 'Tilt right';
-        guidance.classList.add('show');
+  // The level: device tilt drives the bubble through the same maths as the app.
+  const bubble = $('bubble');
+  const guidanceEl = $('guidance');
+  const applyLevel = (beta, gamma) => {
+    const l = JSON.parse(level_json(beta, gamma));
+    bubble.style.transform = `translate(${l.bubble_x}px, ${l.bubble_y}px)`;
+    bubble.style.boxShadow = `0 0 ${8 + l.glow * 22}px var(--bubble-glow)`;
+    if (l.guidance) {
+      guidanceEl.textContent = l.guidance;
+      guidanceEl.classList.add('show');
+    } else if (l.tilt_degrees < 2) {
+      guidanceEl.textContent = 'Level';
+      guidanceEl.classList.add('show');
+    } else {
+      guidanceEl.classList.remove('show');
+    }
+  };
+
+  // The listener is attached straight away: on desktop and Android orientation events
+  // need no permission, and on iOS the prompt is raised on the first tap below.
+  window.addEventListener('deviceorientation', (e) => {
+    if (e.beta == null || e.gamma == null) return;
+    applyLevel(e.beta, e.gamma);
+  }, { passive: true });
+
+  // iOS 13+ gates the sensor behind a gesture-driven prompt.
+  const askMotion = async () => {
+    try {
+      if (typeof DeviceOrientationEvent?.requestPermission === 'function') {
+        await DeviceOrientationEvent.requestPermission();
       }
-    }, { passive: true });
-  }
+    } catch { /* refused: the drag fallback below still works */ }
+  };
+  $('screen-camera').addEventListener('pointerdown', askMotion, { once: true });
+
+  // No sensor (desktop, or permission refused): drag the bubble to square up by hand.
+  let draggingLevel = false;
+  const track = document.querySelector('.bubble-track');
+  const fromPointer = (clientX, clientY) => {
+    const r = track.getBoundingClientRect();
+    const dx = Math.max(-1, Math.min(1, (clientX - (r.left + r.width / 2)) / (r.width / 2)));
+    const dy = Math.max(-1, Math.min(1, (clientY - (r.top + r.height / 2)) / (r.height / 2)));
+    // Feed the engine a tilt that would put the bubble there, so one code path decides.
+    applyLevel(-dy * 15, -dx * 15);
+  };
+  track.addEventListener('pointerdown', (e) => {
+    draggingLevel = true;
+    track.setPointerCapture(e.pointerId);
+    fromPointer(e.clientX, e.clientY);
+  });
+  track.addEventListener('pointermove', (e) => {
+    if (draggingLevel) fromPointer(e.clientX, e.clientY);
+  });
+  track.addEventListener('pointerup', (e) => {
+    draggingLevel = false;
+    track.releasePointerCapture?.(e.pointerId);
+  });
 }
 
 async function shareImage() {

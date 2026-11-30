@@ -87,6 +87,7 @@ button { cursor: pointer; border: 0; background: none; }
 }
 .reticle::after {
   /* centre crosshair */
+  opacity: 0.0;
   content: '';
   position: absolute; left: 50%; top: 50%;
   width: 34px; height: 34px; margin: -17px 0 0 -17px;
@@ -96,19 +97,29 @@ button { cursor: pointer; border: 0; background: none; }
 }
 
 .bubble-track {
+  /* The app's bubble moves in two axes inside a circle, so the track is a disc. */
   position: absolute; left: 50%; top: 50%;
-  width: 132px; height: 10px; margin-left: -66px; margin-top: 46px;
-  border-radius: 6px;
-  background: rgba(255, 255, 255, 0.12);
-  overflow: hidden;
+  width: 116px; height: 116px; margin: 34px 0 0 -58px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(255, 255, 255, 0.28);
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.1) 0%, transparent 68%);
+  touch-action: none;
+  cursor: grab;
+}
+.bubble-track::after {
+  content: '';
+  position: absolute; left: 50%; top: 50%;
+  width: 1px; height: 22px; margin: -11px 0 0 -0.5px;
+  background: rgba(255, 255, 255, 0.25);
 }
 .bubble {
   position: absolute; top: 50%; left: 50%;
-  width: 22px; height: 22px; margin: -11px 0 0 -11px;
+  width: 20px; height: 20px; margin: -10px 0 0 -10px;
   border-radius: 50%;
   background: var(--bubble);
   box-shadow: 0 0 16px var(--bubble-glow);
-  transition: transform 0.12s linear;
+  transition: transform 0.08s linear, box-shadow 0.15s ease;
+  will-change: transform;
 }
 
 .guidance, .lookdown {

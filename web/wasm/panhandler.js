@@ -187,6 +187,25 @@ export function format_length_json(value, unit, system) {
 }
 
 /**
+ * The camera level from device tilt: bubble position, glow and the nudge to show.
+ * @param {number} beta
+ * @param {number} gamma
+ * @returns {string}
+ */
+export function level_json(beta, gamma) {
+    let deferred1_0;
+    let deferred1_1;
+    try {
+        const ret = wasm.level_json(beta, gamma);
+        deferred1_0 = ret[0];
+        deferred1_1 = ret[1];
+        return getStringFromWasm0(ret[0], ret[1]);
+    } finally {
+        wasm.__wbindgen_free(deferred1_0, deferred1_1, 1);
+    }
+}
+
+/**
  * The palette for one mode, as `[{"main": "#3B82F6", "name": "Blue"}, ...]`.
  * @param {string} mode
  * @returns {string}
@@ -294,6 +313,29 @@ export function theme_json(index) {
     let deferred1_1;
     try {
         const ret = wasm.theme_json(index);
+        deferred1_0 = ret[0];
+        deferred1_1 = ret[1];
+        return getStringFromWasm0(ret[0], ret[1]);
+    } finally {
+        wasm.__wbindgen_free(deferred1_0, deferred1_1, 1);
+    }
+}
+
+/**
+ * Screen → image coordinates under a pinch/pan/rotate transform.
+ * @param {number} screen_x
+ * @param {number} screen_y
+ * @param {number} scale
+ * @param {number} tx
+ * @param {number} ty
+ * @param {number} rotation
+ * @returns {string}
+ */
+export function to_image_json(screen_x, screen_y, scale, tx, ty, rotation) {
+    let deferred1_0;
+    let deferred1_1;
+    try {
+        const ret = wasm.to_image_json(screen_x, screen_y, scale, tx, ty, rotation);
         deferred1_0 = ret[0];
         deferred1_1 = ret[1];
         return getStringFromWasm0(ret[0], ret[1]);

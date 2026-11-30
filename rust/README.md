@@ -141,3 +141,27 @@ Cloudflare Pages serves each file from the **newest deployment**, so a cached
 calls exports the cached module lacks (`m.snap_json is not a function`). `deploy.sh` stamps
 `?v=<hash>` onto `app.js`, the glue and the wasm binary, and the hash covers all four files,
 so the three can never disagree.
+
+## Gestures and the level
+
+Both were missing from the first web build. They are now ported:
+
+- **`level.rs`** — `read_level(beta, gamma)` reproduces `CameraScreen`'s DeviceMotion
+  handler: horizontal when both angles are under 45°, tilt as `√(β²+γ²)` or `|β−90|`, the
+  bubble offset `-(γ/15)·48` and `(β/15)·48` clamped to a 48 pt circle, glow within 15 pt of
+  centre, and the app's nudge strings ("Tilt backward", "Tilt left", …).
+- **`transform.rs`** — `Transform` with pinch (scale clamped 1–35), pan and rotate, and
+  `to_image`/`to_screen` inverses so a tap lands correctly after a pinch.
+
+The web build attaches the motion listener immediately (desktop and Android need no
+permission) and raises the iOS 13 prompt on the first tap. With no sensor, dragging the
+bubble feeds the same `read_level` so one code path decides.
+
+### Three gesture bugs worth remembering
+
+1. **`setPointerCapture` on the first finger retargets the second** — the pinch never saw
+   two pointers. Track on the canvas instead.
+2. **A pan handler eats the first move of a pinch**, because finger one moves before finger
+   two's `pointerdown` is processed. Hold the pan back until a second finger is ruled out.
+3. **`singleFingerPan: true` made every touch a pan**, so the tap-to-fit coin handler never
+   fired. A short press is a tap even on a surface that also pans.
