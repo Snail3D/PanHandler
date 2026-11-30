@@ -18,6 +18,7 @@ interface ZoomableImageProps {
   onTransformChange?: (scale: number, translateX: number, translateY: number, rotation: number) => void;
   onDoubleTapWhenLocked?: () => void; // Called when user double-taps while locked (e.g., to switch to Measure mode)
   onPanStart?: (x: number, y: number) => void; // Called when pan gesture starts (for fingerprints)
+  onTap?: (x: number, y: number) => void; // Tap in screen coordinates (calibration: pick the coin)
   fingerColor?: string; // Color for pan fingerprints
   initialScale?: number;
   initialTranslateX?: number;
@@ -35,6 +36,7 @@ export default function ZoomableImage({
   onTransformChange,
   onDoubleTapWhenLocked,
   onPanStart,
+  onTap,
   fingerColor = '#3B82F6',
   initialScale = 1,
   initialTranslateX = 0,
@@ -232,9 +234,23 @@ export default function ZoomableImage({
   //     ...zoom logic removed...
   //   });
 
+  // A tap that does not become a pan: used by calibration to pick the coin in the photo.
+  const tapGesture = Gesture.Tap()
+    .maxDistance(singleFingerPan ? 5 : 10)
+    .onEnd((event) => {
+      'worklet';
+      if (!onTap || isLocked.value) return;
+      runOnJS(onTap)(event.x, event.y);
+    });
+
   // Compose gestures - removed double-tap to prevent bouncing on Android
   // All gestures work simultaneously (pinch, rotate, pan all at once)
-  const composedGesture = Gesture.Simultaneous(pinchGesture, rotationGesture, panGesture);
+  const composedGesture = Gesture.Simultaneous(
+    pinchGesture,
+    rotationGesture,
+    panGesture,
+    ...(onTap ? [tapGesture] : []),
+  );
 
 
   const animatedStyle = useAnimatedStyle(() => ({

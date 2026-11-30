@@ -26,6 +26,7 @@ import EmailPromptModal from './EmailPromptModal';
 import AlertModal from './AlertModal';
 import TypewriterText from './TypewriterText';
 import BattlingBotsModal from './BattlingBotsModal';
+import { exportToSolidCraft, imageSize } from '../utils/solidcraftExport';
 import { getRandomQuote } from '../utils/makerQuotes';
 import { getRandomChuckNorrisJoke } from '../utils/chuckNorrisJokes';
 import SnailIcon from './SnailIcon';
@@ -206,7 +207,7 @@ export default function DimensionOverlay({
   const [showLabelModal, setShowLabelModal] = useState(false);
   const [showEmailPromptModal, setShowEmailPromptModal] = useState(false);
   const [showSaveSuccessModal, setShowSaveSuccessModal] = useState(false); // Success modal for saves
-  const [pendingAction, setPendingAction] = useState<'save' | 'email' | 'share' | null>(null);
+  const [pendingAction, setPendingAction] = useState<'save' | 'email' | 'share' | 'solidcraft' | null>(null);
   const labelViewRef = useRef<View>(null); // For capturing photo with label
   const fusionViewRef = useRef<View>(null); // For capturing unzoomed transparent canvas
   const fusionZoomedViewRef = useRef<View>(null); // For capturing zoomed transparent canvas
@@ -3091,6 +3092,64 @@ export default function DimensionOverlay({
     }
   };
 
+  /**
+   * PanHandler → SolidCraft. Needs a coin calibration (that is what carries the mm scale);
+   * map-scale sessions have no part to build, so they are told why.
+   */
+  const performSolidCraft = async (label: string | null) => {
+    if (!currentImageUri) {
+      showAlert('SolidCraft Export', 'No photo to export.', 'error');
+      return;
+    }
+    if (!calibration?.pixelsPerUnit) {
+      showAlert('SolidCraft Export', 'Calibrate with a coin first — that is where the real scale comes from.', 'error');
+      return;
+    }
+    if (calibration.calibrationType === 'verbal') {
+      showAlert('SolidCraft Export', 'Map-scale sessions have no part to build. Use coin calibration instead.', 'error');
+      return;
+    }
+
+    try {
+      setIsCapturing(true);
+      const size = await imageSize(currentImageUri);
+      const written = await exportToSolidCraft({
+        imageUri: currentImageUri,
+        imageWidth: size.width,
+        imageHeight: size.height,
+        pixelsPerUnit: calibration.pixelsPerUnit,
+        unit: calibration.unit,
+        coinCircle,
+        measurements,
+        label,
+        thicknessMm: 3,
+      });
+      setIsCapturing(false);
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+
+      const { bundle } = written;
+      const dims = bundle.boundsMm;
+      const coinLine = bundle.coinMm
+        ? `Coin: ${bundle.coinMm.name} (${bundle.coinMm.diameterMm} mm) — part rescales with it.\n`
+        : '';
+      showAlert(
+        'SolidCraft bundle ready',
+        `${coinLine}${bundle.curves} curves, ${(dims.maxX - dims.minX).toFixed(1)} × ${(dims.maxY - dims.minY).toFixed(1)} mm\n\n` +
+          `Open SolidCraft and run:\n${bundle.name}.solidcraft.json\n\n` +
+          `Files: .dxf (geometry, mm), .solidcraft.json (build + coin parameter), -trace.svg (photo underlay).`,
+        'success',
+      );
+    } catch (error) {
+      setIsCapturing(false);
+      showAlert('SolidCraft Export', `Failed: ${error instanceof Error ? error.message : 'Unknown error'}`, 'error');
+    }
+  };
+
+  const handleSolidCraft = async () => {
+    setPendingAction('solidcraft');
+    setShowLabelModal(true);
+  };
+
   const handleEmail = async () => {
     __DEV__ && console.log('📧 handleEmail called');
     // Show label modal first
@@ -3279,6 +3338,9 @@ export default function DimensionOverlay({
     } else if (pendingAction === 'share') {
       __DEV__ && console.log('📝 Calling performShare...');
       performShare(data.label);
+    } else if (pendingAction === 'solidcraft') {
+      __DEV__ && console.log('📝 Calling performSolidCraft...');
+      performSolidCraft(data.label);
     }
 
     setPendingAction(null);
@@ -7571,6 +7633,24 @@ export default function DimensionOverlay({
               >
                 <Ionicons name="mail-outline" size={12} color={true ? "white" : "rgba(128, 128, 128, 0.6)"} />
                 <Text style={{ color: true ? 'white' : 'rgba(128, 128, 128, 0.6)', fontWeight: '600', fontSize: 11, marginLeft: 5 }}>Email</Text>
+              </Pressable>
+
+              {/* PanHandler → SolidCraft: DXF at true mm scale + parametric build script */}
+              <Pressable
+                onPress={handleSolidCraft}
+                hitSlop={{ top: 0, bottom: 0, left: 0, right: 0 }}
+                style={{
+                  flex: 1,
+                  backgroundColor: calibration?.calibrationType === 'verbal' ? 'rgba(128, 128, 128, 0.35)' : 'rgba(10, 132, 255, 0.85)',
+                  borderRadius: 10,
+                  paddingVertical: 8,
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                <Ionicons name="cube-outline" size={12} color="white" />
+                <Text style={{ color: 'white', fontWeight: '600', fontSize: 11, marginLeft: 5 }}>CAD</Text>
               </Pressable>
             </>
 

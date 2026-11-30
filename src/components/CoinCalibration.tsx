@@ -11,6 +11,9 @@ import Animated, { useSharedValue, useAnimatedStyle, withSpring, withRepeat, wit
 import useStore from '../state/measurementStore';
 import TouchOverlayFingerprints from './TouchOverlayFingerprints';
 import { extractDroneMetadata, DroneMetadata } from '../utils/droneEXIF';
+import { fitCoin, calibrationFromFit, CoinFit } from '../utils/coinFit';
+import { lumaFromUri } from '../utils/coinFitImage';
+import { imageSize } from '../utils/solidcraftExport';
 import { CoinIcon } from './CalibrationIcons';
 import {
   scaleFontSize,
@@ -94,6 +97,10 @@ export default function CoinCalibration({
   const instructionTextOpacity = useSharedValue(0); // For zoom-responsive instruction text (fades in when zoomed out)
   const [zoomTranslate, setZoomTranslate] = useState({ x: 0, y: 0 });
   const initialZoomScale = useRef(1);
+  // Tap-to-fit: the coin's own edge is found in the photo, so the user never has to
+  // zoom a circle by hand. Results are in ORIGINAL image pixels.
+  const [autoFit, setAutoFit] = useState<CoinFit | null>(null);
+  const [autoFitState, setAutoFitState] = useState<'idle' | 'searching' | 'found' | 'failed'>('idle');
   
   // Coin selection state
   const lastSelectedCoin = useStore((s) => s.lastSelectedCoin);
@@ -353,6 +360,54 @@ export default function CoinCalibration({
   // 130px radius = 260px diameter (30% bigger than before for better precision)
   const referenceRadiusPixels = 130;
 
+  /**
+   * Tap the coin in the photo: scan outward for the coin's edge and lock the fit.
+   * Needs the image's pixel size to map the tap back to original image coordinates.
+   */
+  const handleCoinTap = async (locationX: number, locationY: number) => {
+    if (!selectedCoin) return;
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    setAutoFitState('searching');
+
+    try {
+      const size = await imageSize(imageUri);
+      const luma = await lumaFromUri(imageUri, size.width, size.height);
+      if (!luma) {
+        setAutoFitState('failed');
+        return;
+      }
+
+      // Screen tap → original image pixel (the same transform DimensionOverlay uses).
+      const seedX = (locationX - zoomTranslate.x) / zoomScale;
+      const seedY = (locationY - zoomTranslate.y) / zoomScale;
+      const fit = fitCoin(luma.gray, luma.width, luma.height, seedX * luma.scale, seedY * luma.scale, {
+        // A coin is a real object in frame: bound the search by what fits on screen.
+        rMin: Math.max(8, Math.min(luma.width, luma.height) * 0.02),
+        rMax: Math.min(luma.width, luma.height) * 0.4,
+      });
+      if (!fit || fit.confidence < 0.35) {
+        setAutoFit(null);
+        setAutoFitState('failed');
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+        return;
+      }
+
+      // Back to original image pixels.
+      const original: CoinFit = {
+        cx: fit.cx / luma.scale,
+        cy: fit.cy / luma.scale,
+        r: fit.r / luma.scale,
+        confidence: fit.confidence,
+        hits: fit.hits,
+      };
+      setAutoFit(original);
+      setAutoFitState('found');
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    } catch {
+      setAutoFitState('failed');
+    }
+  };
+
   const handleLockIn = () => {
     if (!selectedCoin) return;
 
@@ -374,18 +429,16 @@ export default function CoinCalibration({
     // - The zoom scale tells us how much they zoomed the image
     // - The coin's actual diameter is selectedCoin.diameter (in mm)
     
-    // Calculate: How many pixels in the ORIGINAL (unzoomed) image represent the coin diameter?
-    // If reference is 260px and zoom is 2x, then original image had coin at 130px diameter
-    const originalImageCoinDiameterPixels = (referenceRadiusPixels * 2) / zoomScale;
-    
-    // So: originalImageCoinDiameterPixels represents selectedCoin.diameter mm
-    const pixelsPerMM = originalImageCoinDiameterPixels / selectedCoin.diameter;
-
-    // Calculate the coin circle position in the ORIGINAL image coordinates
-    // screen = original * scale + translate, so: original = (screen - translate) / scale
-    const originalImageCenterX = (referenceCenterX - zoomTranslate.x) / zoomScale;
-    const originalImageCenterY = (referenceCenterY - zoomTranslate.y) / zoomScale;
-    const originalImageRadius = referenceRadiusPixels / zoomScale;
+    // Two ways to arrive at the coin in ORIGINAL image pixels:
+    //  (a) auto-fit found the coin's edge in the photo (preferred: independent of zoom), or
+    //  (b) the user zoomed the photo until the coin matched the reference circle.
+    const fitted = autoFit;
+    const pixelsPerMM = fitted
+      ? calibrationFromFit(fitted, selectedCoin.diameter)
+      : ((referenceRadiusPixels * 2) / zoomScale) / selectedCoin.diameter;
+    const originalImageCenterX = fitted ? fitted.cx : (referenceCenterX - zoomTranslate.x) / zoomScale;
+    const originalImageCenterY = fitted ? fitted.cy : (referenceCenterY - zoomTranslate.y) / zoomScale;
+    const originalImageRadius = fitted ? fitted.r : referenceRadiusPixels / zoomScale;
 
     onComplete({
       pixelsPerUnit: pixelsPerMM,
@@ -436,6 +489,7 @@ export default function CoinCalibration({
         fingerColor={sessionColor?.main || currentColor}
         zoomToCenter={true}
         singleFingerPan={true}
+        onTap={handleCoinTap}
         onTransformChange={(scale, translateX, translateY) => {
           setZoomScale(scale);
           setZoomTranslate({ x: translateX, y: translateY });
@@ -447,6 +501,22 @@ export default function CoinCalibration({
           }
         }}
       />
+
+      {/* Fitted coin ring, drawn in image space so it tracks pan/zoom exactly */}
+      {autoFit && (
+        <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} pointerEvents="none">
+          <Svg width={SCREEN_WIDTH} height={SCREEN_HEIGHT}>
+            <Circle
+              cx={autoFit.cx * zoomScale + zoomTranslate.x}
+              cy={autoFit.cy * zoomScale + zoomTranslate.y}
+              r={autoFit.r * zoomScale}
+              fill="none"
+              stroke="#34C759"
+              strokeWidth="3"
+            />
+          </Svg>
+        </View>
+      )}
 
       {/* Reference Circle Overlay - Beautiful glowing ring (only show when coin selected) */}
       {selectedCoin && (
@@ -611,6 +681,30 @@ export default function CoinCalibration({
               letterSpacing: 0.5,
             }}>
               {zoomScale.toFixed(2)}×
+            </Text>
+
+            {/* Tap-to-fit status: the coin's edge is measured, not eyeballed */}
+            <Text style={{
+              color: autoFitState === 'found'
+                ? '#34C759'
+                : autoFitState === 'failed'
+                ? '#FF9F0A'
+                : 'rgba(255, 255, 255, 0.65)',
+              fontSize: scaleFontSize(11),
+              fontWeight: '700',
+              textAlign: 'center',
+              marginTop: scaleMargin(4),
+              textShadowColor: 'rgba(0,0,0,0.6)',
+              textShadowOffset: { width: 0, height: scaleSize(1) },
+              textShadowRadius: scaleSize(3),
+            }}>
+              {autoFitState === 'searching'
+                ? 'Finding coin edge...'
+                : autoFitState === 'found' && autoFit
+                ? `Coin found ${(autoFit.r * 2).toFixed(0)} px - tap to redo`
+                : autoFitState === 'failed'
+                ? 'No edge there - tap the coin centre'
+                : 'Tap the coin to auto-fit'}
             </Text>
           </View>
         </>

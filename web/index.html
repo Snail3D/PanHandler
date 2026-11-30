@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>PanHandler — measure from a photo, build in SolidCraft</title>
+<meta name="description" content="Coin-calibrated measurements from a photo, exported to SolidCraft as a millimetre-accurate DXF plus a parametric build script.">
+<meta name="theme-color" content="#0b0b0f">
+<link rel="stylesheet" href="./style.css">
+</head>
+<body>
+<header>
+  <div class="brand">
+    <span class="logo" aria-hidden="true"></span>
+    <div>
+      <h1>PanHandler</h1>
+      <p class="tagline">Coin-calibrated measurement → SolidCraft, at true millimetre scale.</p>
+    </div>
+  </div>
+  <nav>
+    <a href="#measure">Measure</a>
+    <a href="#export">Export</a>
+    <a href="#about">How it works</a>
+  </nav>
+</header>
+
+<main>
+  <section id="measure" class="panel">
+    <div class="panel-head">
+      <h2>1 · Photo and coin</h2>
+      <p class="hint">Drop a photo, pick the coin, tap the coin. Everything downstream is millimetres.</p>
+    </div>
+
+    <div class="controls">
+      <label class="file">
+        <input type="file" id="photo" accept="image/*">
+        <span>Choose photo</span>
+      </label>
+
+      <label class="coin">
+        <span>Coin</span>
+        <select id="coin"></select>
+      </label>
+
+      <label class="num">
+        <span>Thickness (mm)</span>
+        <input type="number" id="thickness" value="3" min="0.2" max="200" step="0.2">
+      </label>
+    </div>
+
+    <div class="stage-wrap">
+      <canvas id="stage" aria-label="Photo with the coin and measured outline"></canvas>
+      <p id="status" class="status" role="status">Choose a photo to begin.</p>
+    </div>
+
+    <p class="hint" id="fit-hint">Tap the coin's centre in the photo — the edge is measured, not eyeballed.</p>
+  </section>
+
+  <section id="export" class="panel">
+    <div class="panel-head">
+      <h2>2 · Export to SolidCraft</h2>
+      <p class="hint">Three files: the geometry, a trace sheet, and the build script.</p>
+    </div>
+    <div class="readout" id="readout">
+      <div><span>Scale</span><strong id="r-scale">—</strong></div>
+      <div><span>Size</span><strong id="r-size">—</strong></div>
+      <div><span>Curves</span><strong id="r-curves">—</strong></div>
+      <div><span>Coin</span><strong id="r-coin">—</strong></div>
+    </div>
+    <div class="buttons">
+      <button id="dl-dxf" disabled>Download .dxf</button>
+      <button id="dl-script" disabled>Download .solidcraft.json</button>
+      <button id="dl-svg" disabled>Download -trace.svg</button>
+    </div>
+    <pre id="command" class="command" hidden></pre>
+  </section>
+
+  <section id="about" class="panel prose">
+    <h2>How it works</h2>
+    <p>
+      A coin of known diameter fixes the scale: the app finds the coin's edge in the photo
+      (a radial-gradient circle fit, not a hand-placed circle), so <em>pixels per millimetre</em>
+      comes from the coin itself. Measured outlines are then converted to millimetres and written
+      as a DXF with <code>$INSUNITS = 4</code>, which SolidCraft reads at 1:1.
+    </p>
+    <p>
+      The generated script keeps the part parametric. The coin circle is a construction
+      dimension named <code>coin_d</code>; a <code>solid.scale</code> multiplies X and Y by
+      <code>coin_d / traced</code> and leaves Z alone. Change <code>coin_d</code> to another coin's
+      diameter and the part rescales about the coin centre while the thickness stays put.
+    </p>
+    <p class="muted">
+      All geometry runs in WebAssembly built from the same Rust core the CLI uses
+      (<code>rust/panhandler-core</code>); nothing is uploaded.
+    </p>
+  </section>
+</main>
+
+<footer>
+  <p>PanHandler · <span id="build">—</span></p>
+</footer>
+
+<script type="module" src="./app.js"></script>
+</body>
+</html>

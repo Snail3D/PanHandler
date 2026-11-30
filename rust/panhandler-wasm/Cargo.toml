@@ -1,0 +1,15 @@
+[package]
+name = "panhandler-wasm"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "PanHandler core as WebAssembly: coin fit, coin table, SolidCraft bundle."
+
+[dependencies]
+panhandler-core = { path = "../panhandler-core" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+wasm-bindgen = "0.2"
+
+[lib]
+crate-type = ["cdylib", "rlib"]

@@ -518,7 +518,7 @@ interface LabelModalProps {
   hasArea?: boolean; // Whether this measurement has an area (can add depth for volume)
   isMapMode?: boolean;
   measurementMode?: 'distance' | 'angle' | 'circle' | 'rectangle' | 'freehand' | 'polygon';
-  actionType?: 'save' | 'email' | 'share'; // To show different button text/icon
+  actionType?: 'save' | 'email' | 'share' | 'solidcraft'; // To show different button text/icon
   unitSystem?: 'metric' | 'imperial'; // For smart depth unit defaults
 }
 
@@ -853,7 +853,7 @@ export default function LabelModal({
                     >
                       <View style={{ alignItems: 'center', justifyContent: 'center' }}>
                         <Ionicons
-                          name={actionType === 'email' ? 'mail' : actionType === 'share' ? 'share-outline' : 'save'}
+                          name={actionType === 'email' ? 'mail' : actionType === 'share' ? 'share-outline' : actionType === 'solidcraft' ? 'cube-outline' : 'save'}
                           size={20}
                           color="#1C1C1E"
                         />
@@ -864,7 +864,7 @@ export default function LabelModal({
                         fontSize: 18,
                         marginLeft: 8,
                       }}>
-                        {actionType === 'email' ? 'Email' : actionType === 'share' ? 'Share' : 'Save'}
+                        {actionType === 'email' ? 'Email' : actionType === 'share' ? 'Share' : actionType === 'solidcraft' ? 'SolidCraft' : 'Save'}
                       </Text>
                     </Pressable>
 

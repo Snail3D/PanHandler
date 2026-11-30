@@ -7,6 +7,7 @@ node_modules/
 .expo/
 dist/
 web-build/
+dist-web/
 expo-env.d.ts
 
 # Native
@@ -44,3 +45,6 @@ android/
 
 # Expo log
 expo.log
+
+# Rust build output
+rust/target/
