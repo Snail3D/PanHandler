@@ -63,3 +63,25 @@ about the traced coin centre; the extrusion thickness is untouched.
   same 3 mm thickness.
 - **DXF** — `$INSUNITS = 4`; labels ride in 999 comments because SolidCraft explodes TEXT
   entities into glyph curves.
+
+## The web app (panhandler.app)
+
+`web/` is a static page deployed to Cloudflare Pages. It loads the same wasm, so the
+browser and the CLI agree by construction.
+
+```bash
+cd web
+npx wrangler pages deploy . --project-name panhandler --branch main
+```
+
+Live: <https://panhandler.app> · <https://www.panhandler.app> · <https://panhandler.pages.dev>
+
+Pages project `panhandler` (account `d07fa44edc565e1d301df3c287991f93`), zone
+`panhandler.app` (`a5a67adff7a574106c748552b823cc8a`). DNS is two proxied CNAMEs to
+`panhandler.pages.dev` (apex and `www`). The wrangler OAuth token on this Mac has no
+`dns_records` scope — create DNS through Composio
+(`composio execute CLOUDFLARE_CREATE_DNS_RECORD -d '{"zone_identifier":"…", …}'`), not
+`wrangler` or the REST API.
+
+`web/_headers` must keep `application/wasm` on `*.wasm` only: a `/*` rule in that folder
+also served the JS module as wasm and the app failed to import.
