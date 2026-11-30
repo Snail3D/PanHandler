@@ -114,3 +114,30 @@ HTML with `must-revalidate`, but a browser that already holds `/wasm/panhandler_
 will keep using it, and the glue then calls exports the cached binary does not have
 (`wasm.read_session_json is not a function`). The stamp changes whenever any of the app files
 or the wasm changes.
+
+## Look and feel, ported
+
+The web app now wears the app's clothes, not a generic web skin:
+
+| Ported | From |
+|---|---|
+| 7 session colour themes (crosshair / bubble / shutter) | `CameraScreen.COLOR_PAIRS` → `theme.rs` |
+| Crosshair, centre reticle, level bubble, guidance copy | `CameraScreen` |
+| Shutter with glow ring, library + coin buttons | `CameraScreen` |
+| Reference circle with breathing glow, coin name/diameter, LOCK IN | `CoinCalibration` |
+| Translucent mode pill, icon-over-label, active tool lit in its colour | `DimensionOverlay` mode row |
+| Box · Circle · Angle · Free (the app's four, not five) | `DimensionOverlay` |
+| Alignment snap (20 px minimum, 8° cone) | `snapCursorToAlignment` → `snap.rs` |
+| Polygon auto-detect from 4+ connected lines (30 px tolerance) | `detectAndMergePolygon` → `snap.rs` |
+| Label editor with depth → volume | `LabelModal` |
+| Spring screen transitions, label pop-in, sheet slide-up | Reanimated timing in the app |
+
+42 Rust tests cover the engine, including snapping and polygon closure.
+
+### The deploy trap that cost the most time
+
+Cloudflare Pages serves each file from the **newest deployment**, so a cached
+`/wasm/panhandler.js` from an older deploy can pair with a newer `app.js` — the glue then
+calls exports the cached module lacks (`m.snap_json is not a function`). `deploy.sh` stamps
+`?v=<hash>` onto `app.js`, the glue and the wasm binary, and the hash covers all four files,
+so the three can never disagree.

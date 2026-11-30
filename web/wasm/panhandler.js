@@ -93,6 +93,37 @@ export function coins_json() {
 }
 
 /**
+ * Detects a closed polygon ending at the last of `segments_json`
+ * (`[{"id": "...", "a": [x, y], "b": [x, y]}, ...]`).
+ * @param {string} segments_json
+ * @param {string} last_id
+ * @returns {string}
+ */
+export function detect_polygon_json(segments_json, last_id) {
+    let deferred3_0;
+    let deferred3_1;
+    try {
+        let ptr0, len0, ptr1, len1;
+        try {
+            ptr0 = passStringToWasm0(segments_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+            len0 = WASM_VECTOR_LEN;
+            ptr1 = passStringToWasm0(last_id, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+            len1 = WASM_VECTOR_LEN;
+        } catch (e) {
+            if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 1, 1); }
+            if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 1, 1); }
+            throw e;
+        }
+        const ret = wasm.detect_polygon_json(ptr0, len0, ptr1, len1);
+        deferred3_0 = ret[0];
+        deferred3_1 = ret[1];
+        return getStringFromWasm0(ret[0], ret[1]);
+    } finally {
+        wasm.__wbindgen_free(deferred3_0, deferred3_1, 1);
+    }
+}
+
+/**
  * Locates the coin under a tap.
  *
  * `rgba` is the photo as 4 bytes per pixel, row-major, `width * height * 4` bytes — exactly
@@ -229,6 +260,45 @@ export function search_coins_json(query) {
         return getStringFromWasm0(ret[0], ret[1]);
     } finally {
         wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
+    }
+}
+
+/**
+ * Snaps a cursor to horizontal or vertical alignment with the first point.
+ * @param {number} first_x
+ * @param {number} first_y
+ * @param {number} cursor_x
+ * @param {number} cursor_y
+ * @returns {string}
+ */
+export function snap_json(first_x, first_y, cursor_x, cursor_y) {
+    let deferred1_0;
+    let deferred1_1;
+    try {
+        const ret = wasm.snap_json(first_x, first_y, cursor_x, cursor_y);
+        deferred1_0 = ret[0];
+        deferred1_1 = ret[1];
+        return getStringFromWasm0(ret[0], ret[1]);
+    } finally {
+        wasm.__wbindgen_free(deferred1_0, deferred1_1, 1);
+    }
+}
+
+/**
+ * The session theme for an index, so the web build wears the app's colours.
+ * @param {number} index
+ * @returns {string}
+ */
+export function theme_json(index) {
+    let deferred1_0;
+    let deferred1_1;
+    try {
+        const ret = wasm.theme_json(index);
+        deferred1_0 = ret[0];
+        deferred1_1 = ret[1];
+        return getStringFromWasm0(ret[0], ret[1]);
+    } finally {
+        wasm.__wbindgen_free(deferred1_0, deferred1_1, 1);
     }
 }
 

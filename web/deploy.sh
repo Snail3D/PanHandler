@@ -10,8 +10,14 @@ unstamp() { sed -i '' "s|?v=$STAMP|?v=BUILD|g" "$1"; }
 
 stamp index.html
 stamp app.js
+
 echo "build $STAMP"
+echo "  html:  $(grep -o 'app\.js?v=[A-Za-z0-9]*' index.html)"
+echo "  glue:  $(grep -o 'panhandler\.js?v=[A-Za-z0-9]*' app.js)"
+echo "  wasm:  $(grep -o 'panhandler_bg\.wasm?v=[A-Za-z0-9]*' app.js)"
+
 npx wrangler pages deploy . --project-name panhandler --branch main
 
 unstamp index.html
 unstamp app.js
+echo "restored templates to ?v=BUILD"

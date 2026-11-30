@@ -10,4 +10,6 @@ pub mod fit;
 pub mod format;
 pub mod geometry;
 pub mod measure;
+pub mod snap;
+pub mod theme;
 pub mod solidcraft;

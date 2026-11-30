@@ -4,148 +4,196 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <title>PanHandler</title>
-<meta name="description" content="Measure anything from a photo with a coin. Distances, angles, circles, areas, freehand outlines.">
+<meta name="description" content="Measure anything from a photo with a coin.">
 <meta name="theme-color" content="#000000">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black">
-<link rel="stylesheet" href="./style.css">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="stylesheet" href="./style.css?v=BUILD">
 </head>
 <body>
 
-<!-- Quote screen: tap to begin, exactly like the app's intro -->
+<!-- Intro quote, as the app opens -->
 <section id="screen-quote" class="screen active">
   <div class="quote-inner">
-    <blockquote id="quote-text">Measure twice.</blockquote>
-    <p class="quote-author" id="quote-author">—</p>
+    <blockquote id="quote-text"></blockquote>
+    <p class="quote-author" id="quote-author"></p>
   </div>
   <p class="tap-hint">Tap to continue</p>
 </section>
 
-<!-- Camera / photo screen -->
-<section id="screen-photo" class="screen">
-  <header class="bar">
-    <div class="bar-title">PanHandler</div>
-    <button id="btn-help" class="icon" aria-label="Help">?</button>
-  </header>
+<!-- Camera screen -->
+<section id="screen-camera" class="screen camera">
+  <div id="camera-feed" class="camera-feed"></div>
 
-  <div class="photo-body">
-    <div class="photo-target" id="photo-target">
-      <p class="photo-hint">Choose a photo to measure</p>
-      <label class="pick">
-        <input type="file" id="photo-input" accept="image/*" capture="environment">
-        <span>Camera</span>
-      </label>
-      <label class="pick secondary">
-        <input type="file" id="library-input" accept="image/*">
-        <span>Library</span>
-      </label>
-    </div>
+  <!-- Level + crosshair overlay, tinted by the session theme -->
+  <div class="reticle" id="reticle" aria-hidden="true">
+    <svg viewBox="0 0 100 100" preserveAspectRatio="none">
+      <line id="h-line" x1="0" y1="50" x2="100" y2="50" />
+      <line id="v-line" x1="50" y1="0" x2="50" y2="100" />
+    </svg>
+    <div class="bubble-track"><div class="bubble" id="bubble"></div></div>
   </div>
 
-  <footer class="bar bottom">
-    <p class="fine">Coin-calibrated. Lay the coin flat, next to what you are measuring.</p>
+  <p class="guidance" id="guidance"></p>
+  <p class="lookdown" id="lookdown">Look Down</p>
+
+  <header class="bar camera-bar">
+    <button id="cam-help" class="icon ghost" aria-label="Help">?</button>
+    <div class="camera-title">PanHandler</div>
+    <button id="cam-flash" class="icon ghost" aria-label="Flash">⚡︎</button>
+  </header>
+
+  <footer class="shutter-row">
+    <label class="icon ghost library" aria-label="Photo library">
+      <input type="file" id="library-input" accept="image/*">
+      <span>▤</span>
+    </label>
+
+    <label class="shutter" id="shutter" aria-label="Take a photo">
+      <input type="file" id="photo-input" accept="image/*" capture="environment">
+      <span class="shutter-ring"></span>
+      <span class="shutter-core"></span>
+    </label>
+
+    <button id="cam-coin" class="icon ghost" aria-label="Coin">◉</button>
   </footer>
 </section>
 
-<!-- Calibration screen: pick the coin, tap it, lock in -->
+<!-- Calibration -->
 <section id="screen-calibrate" class="screen">
-  <header class="bar">
-    <button id="cal-back" class="icon" aria-label="Back">‹</button>
-    <div class="bar-title">Calibrate</div>
-    <button id="cal-pick-coin" class="chip" aria-label="Choose coin">Quarter</button>
-  </header>
-
   <div class="canvas-wrap">
     <canvas id="cal-canvas"></canvas>
-    <div class="cal-readout">
-      <p id="cal-coin-name">Quarter</p>
-      <p id="cal-coin-dia" class="fine">24.26 mm</p>
-      <p id="cal-status" class="fine status">Tap the coin to find its edge</p>
+
+    <!-- The reference circle the user zooms the photo into -->
+    <div class="ref-circle" id="ref-circle" aria-hidden="true">
+      <div class="ref-inner"></div>
     </div>
+
+    <div class="cal-top">
+      <button id="cal-back" class="icon ghost" aria-label="Back">‹</button>
+      <div class="cal-coin" id="cal-coin-btn">
+        <span id="cal-coin-name">Quarter</span>
+        <small id="cal-coin-dia">24.26 mm</small>
+      </div>
+      <button id="cal-help" class="icon ghost" aria-label="Help">?</button>
+    </div>
+
+    <p class="cal-status" id="cal-status">Match the coin's outer edge</p>
+    <p class="cal-zoom-label" id="cal-zoom">1.00×</p>
   </div>
 
   <footer class="cal-footer">
-    <div class="zoom-row">
-      <button id="cal-zoom-out" class="icon" aria-label="Zoom out">−</button>
-      <span id="cal-zoom" class="fine">1.00×</span>
-      <button id="cal-zoom-in" class="icon" aria-label="Zoom in">+</button>
-    </div>
-    <button id="cal-lock" class="primary">LOCK IN</button>
+    <button id="cal-lock" class="lockin">LOCK IN</button>
   </footer>
 </section>
 
-<!-- Coin picker sheet -->
+<!-- Measure -->
+<section id="screen-measure" class="screen">
+  <div class="canvas-wrap">
+    <canvas id="measure-canvas"></canvas>
+    <div id="labels" class="labels"></div>
+
+    <div class="measure-top">
+      <button id="measure-back" class="icon ghost" aria-label="New photo">‹</button>
+      <div class="calibrated-chip" id="cal-chip">
+        <span class="dot"></span><span id="cal-chip-text">Calibrated</span>
+      </div>
+      <button id="measure-help" class="icon ghost" aria-label="Help">?</button>
+    </div>
+  </div>
+
+  <footer class="measure-footer">
+    <!-- Mode row: translucent pill, icon over label, active one lit -->
+    <div class="mode-row" id="mode-row" role="tablist">
+      <button class="mode" data-mode="rectangle" role="tab">
+        <svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="1"/></svg>
+        <span>Box</span>
+      </button>
+      <button class="mode" data-mode="circle" role="tab">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/></svg>
+        <span>Circle</span>
+      </button>
+      <button class="mode" data-mode="angle" role="tab">
+        <svg viewBox="0 0 24 24"><path d="M4 20 L20 20 M4 20 L16 6"/></svg>
+        <span>Angle</span>
+      </button>
+      <button class="mode" data-mode="freehand" role="tab">
+        <svg viewBox="0 0 24 24"><path d="M4 16 C8 6 14 20 20 8"/></svg>
+        <span>Free</span>
+      </button>
+    </div>
+
+    <div class="action-row">
+      <button id="act-measure" class="action primary-action">Measure</button>
+      <button id="act-undo" class="action">Undo</button>
+      <button id="act-clear" class="action">Clear</button>
+      <button id="act-share" class="action">Share</button>
+      <button id="act-cad" class="action">CAD</button>
+    </div>
+  </footer>
+</section>
+
+<!-- Coin picker -->
 <section id="sheet-coin" class="sheet">
   <div class="sheet-inner">
     <header class="sheet-head">
-      <h2>Choose your coin</h2>
-      <button id="coin-close" class="icon" aria-label="Close">✕</button>
+      <h2>Choose Your Coin</h2>
+      <button id="coin-close" class="icon ghost" aria-label="Close">✕</button>
     </header>
-    <input id="coin-search" class="search" type="search" placeholder="Search 658 coins…" autocomplete="off">
+    <input id="coin-search" class="search" type="search" placeholder="Search coins…" autocomplete="off">
     <div id="coin-list" class="coin-list"></div>
   </div>
 </section>
 
-<!-- Measurement screen -->
-<section id="screen-measure" class="screen">
-  <header class="bar">
-    <button id="measure-back" class="icon" aria-label="New photo">‹</button>
-    <div class="cal-chip" id="cal-chip">Quarter • 24.26mm</div>
-    <button id="unit-toggle" class="chip" aria-label="Unit system">mm</button>
-  </header>
-
-  <div class="canvas-wrap">
-    <canvas id="measure-canvas"></canvas>
-    <div id="labels" class="labels"></div>
-  </div>
-
-  <footer class="measure-footer">
-    <nav class="modes" role="tablist">
-      <button class="mode" data-mode="distance" role="tab">Distance</button>
-      <button class="mode" data-mode="angle" role="tab">Angle</button>
-      <button class="mode" data-mode="circle" role="tab">Circle</button>
-      <button class="mode" data-mode="rectangle" role="tab">Rect</button>
-      <button class="mode" data-mode="freehand" role="tab">Free</button>
-    </nav>
-
-    <div class="actions">
-      <button id="act-undo" class="chip">Undo</button>
-      <button id="act-clear" class="chip">Clear</button>
-      <button id="act-share" class="chip primary-chip">Share</button>
-      <button id="act-cad" class="chip">CAD</button>
-    </div>
-  </footer>
-</section>
-
-<!-- Help sheet -->
+<!-- Help -->
 <section id="sheet-help" class="sheet">
   <div class="sheet-inner">
     <header class="sheet-head">
-      <h2>How it works</h2>
-      <button id="help-close" class="icon" aria-label="Close">✕</button>
+      <h2>How to Measure</h2>
+      <button id="help-close" class="icon ghost" aria-label="Close">✕</button>
     </header>
     <ol class="help-list">
-      <li>Lay a coin flat beside what you are measuring, in the same photo.</li>
-      <li>Pick the coin, then tap it — its edge is measured, so the scale is real.</li>
-      <li>Measure: tap two points for a distance, three for an angle, drag for a circle or rectangle, trace for freehand.</li>
-      <li>Swipe the mode row left or right to cycle tools.</li>
-      <li>CAD hands the outline to SolidCraft as a millimetre DXF plus a parametric build script.</li>
+      <li><strong>Place a coin</strong> flat on the surface, beside what you are measuring.</li>
+      <li><strong>Photograph</strong> straight down, with the coin and the object both in frame.</li>
+      <li><strong>Pick the coin</strong> and match its outer edge to the circle.</li>
+      <li><strong>Measure</strong>: two taps for a distance, three for an angle, drag for a box or circle, trace for freehand.</li>
+      <li><strong>Swipe the tool row</strong> to change tools. Lines snap to horizontal and vertical.</li>
+      <li><strong>Four connected lines</strong> that close on themselves become one polygon.</li>
     </ol>
   </div>
 </section>
 
-<!-- Export result -->
+<!-- Label -->
+<section id="sheet-label" class="sheet">
+  <div class="sheet-inner compact">
+    <header class="sheet-head">
+      <h2>Label</h2>
+      <button id="label-close" class="icon ghost" aria-label="Close">✕</button>
+    </header>
+    <input id="label-input" class="search" type="text" placeholder="Name this measurement">
+    <label class="depth-row">
+      <span>Depth (mm) for a volume</span>
+      <input id="depth-input" type="number" inputmode="decimal" step="0.1" min="0" placeholder="optional">
+    </label>
+    <div class="sheet-actions">
+      <button id="label-save" class="lockin">Save</button>
+      <button id="label-delete" class="action">Delete</button>
+    </div>
+  </div>
+</section>
+
+<!-- Export -->
 <section id="sheet-export" class="sheet">
   <div class="sheet-inner">
     <header class="sheet-head">
-      <h2 id="export-title">SolidCraft bundle</h2>
-      <button id="export-close" class="icon" aria-label="Close">✕</button>
+      <h2>SolidCraft</h2>
+      <button id="export-close" class="icon ghost" aria-label="Close">✕</button>
     </header>
     <div id="export-readout" class="export-readout"></div>
     <div class="export-buttons">
-      <button id="dl-dxf" class="primary">Download .dxf</button>
-      <button id="dl-script">Download .solidcraft.json</button>
-      <button id="dl-svg">Download -trace.svg</button>
+      <button id="dl-dxf" class="lockin">Download .dxf</button>
+      <button id="dl-script" class="action">Download .solidcraft.json</button>
+      <button id="dl-svg" class="action">Download -trace.svg</button>
     </div>
     <pre id="export-command" class="command"></pre>
   </div>

@@ -22,6 +22,12 @@ export function coin_by_name_json(name: string): string;
 export function coins_json(): string;
 
 /**
+ * Detects a closed polygon ending at the last of `segments_json`
+ * (`[{"id": "...", "a": [x, y], "b": [x, y]}, ...]`).
+ */
+export function detect_polygon_json(segments_json: string, last_id: string): string;
+
+/**
  * Locates the coin under a tap.
  *
  * `rgba` is the photo as 4 bytes per pixel, row-major, `width * height * 4` bytes — exactly
@@ -53,6 +59,16 @@ export function read_session_json(session_json: string, depths_json: string, uni
 export function search_coins_json(query: string): string;
 
 /**
+ * Snaps a cursor to horizontal or vertical alignment with the first point.
+ */
+export function snap_json(first_x: number, first_y: number, cursor_x: number, cursor_y: number): string;
+
+/**
+ * The session theme for an index, so the web build wears the app's colours.
+ */
+export function theme_json(index: number): string;
+
+/**
  * The version this build reports, so the web app can show it and refuse a stale cache.
  */
 export function version(): string;
@@ -65,11 +81,14 @@ export interface InitOutput {
     readonly calibration_from_fit_json: (a: number, b: number) => [number, number];
     readonly coin_by_name_json: (a: number, b: number) => [number, number];
     readonly coins_json: () => [number, number];
+    readonly detect_polygon_json: (a: number, b: number, c: number, d: number) => [number, number];
     readonly fit_coin_json: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
     readonly format_length_json: (a: number, b: number, c: number, d: number, e: number) => [number, number];
     readonly palette_json: (a: number, b: number) => [number, number];
     readonly read_session_json: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
     readonly search_coins_json: (a: number, b: number) => [number, number];
+    readonly snap_json: (a: number, b: number, c: number, d: number) => [number, number];
+    readonly theme_json: (a: number) => [number, number];
     readonly version: () => [number, number];
     readonly __wbindgen_externrefs: WebAssembly.Table;
     readonly __wbindgen_malloc: (a: number, b: number) => number;

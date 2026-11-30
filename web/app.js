@@ -1,42 +1,54 @@
-// PanHandler for the web — the same flow as the iOS app:
-// quote → photo → calibrate (tap the coin) → measure → share / export to SolidCraft.
+// PanHandler for the web — the iOS app's flow and look.
+//   quote → camera → calibrate (match the coin) → measure → share / SolidCraft
 //
-// Every number on screen comes from the Rust core compiled to WebAssembly: the coin fit, the
-// measurement values, the formatting and the SolidCraft bundle. This file is canvas plumbing.
+// Geometry, formatting, snapping, polygon detection and the SolidCraft bundle all come from
+// the Rust core in WebAssembly. This file is the screen plumbing.
 
 import init, {
   build_bundle_json,
-  coin_by_name_json,
+  detect_polygon_json,
   fit_coin_json,
   read_session_json,
-  version,
+  snap_json,
+  theme_json,
 } from './wasm/panhandler.js?v=BUILD';
 
 const $ = (id) => document.getElementById(id);
 
-const MODES = ['distance', 'angle', 'circle', 'rectangle', 'freehand'];
-const POINTS_NEEDED = { distance: 2, angle: 3, circle: 2, rectangle: 2, freehand: 0 };
+const MODES = ['rectangle', 'circle', 'angle', 'freehand'];
+const NEEDED = { distance: 2, angle: 3, circle: 2, rectangle: 2, freehand: 0 };
+
+// Mirrors MEASUREMENT_COLORS so the mode row can light up before a measurement exists.
+const MODE_TINT = {
+  distance: { main: '#3B82F6', glow: '#60A5FA' },
+  angle: { main: '#10B981', glow: '#34D399' },
+  circle: { main: '#EF4444', glow: '#F87171' },
+  rectangle: { main: '#DC2626', glow: '#F87171' },
+  freehand: { main: '#10B981', glow: '#34D399' },
+  polygon: { main: '#F97316', glow: '#FB923C' },
+};
 
 const state = {
   image: null,
   coins: [],
   quotes: [],
-  quote: null,
-  coin: null,          // the selected coin definition
-  coinCircle: null,    // { cx, cy, r } in original image pixels
+  coin: null,
+  coinCircle: null,
   pxPerMm: 0,
-  mode: 'distance',
-  points: [],          // points of the measurement in progress, image pixels
-  measurements: [],    // completed measurements
+  theme: null,
+  mode: 'rectangle',
+  points: [],
+  measurements: [],
+  cursor: null,
+  snapped: false,
   dragging: false,
   dragStart: null,
-  cursor: null,
   unitSystem: 'metric',
-  bundle: null,
   zoom: 1,
   pan: { x: 0, y: 0 },
-  // canvas mapping: image pixels → canvas CSS pixels
-  view: { scale: 1, offsetX: 0, offsetY: 0 },
+  view: { scale: 1, offsetX: 0, offsetY: 0, dpr: 1 },
+  labelTarget: null,
+  bundle: null,
 };
 
 // ---------------------------------------------------------------- screens
@@ -44,24 +56,21 @@ const state = {
 function show(id) {
   for (const s of document.querySelectorAll('.screen')) s.classList.toggle('active', s.id === id);
 }
+const openSheet = (id) => $(id).classList.add('open');
+const closeSheet = (id) => $(id).classList.remove('open');
 
-function openSheet(id) { $(id).classList.add('open'); }
-function closeSheet(id) { $(id).classList.remove('open'); }
+// ---------------------------------------------------------------- theme
 
-// ---------------------------------------------------------------- quote
-
-function pickQuote() {
-  const list = state.quotes;
-  if (!list.length) return { text: 'Measure twice.', author: 'Old workshop rule' };
-  return list[Math.floor(Math.random() * list.length)];
-}
-
-function renderQuote() {
-  state.quote = pickQuote();
-  $('quote-text').textContent = `“${state.quote.text}”`;
-  $('quote-author').textContent = state.quote.year
-    ? `— ${state.quote.author}, ${state.quote.year}`
-    : `— ${state.quote.author}`;
+function applyTheme(index) {
+  const t = JSON.parse(theme_json(index));
+  state.theme = t;
+  const root = document.documentElement.style;
+  root.setProperty('--crosshair', t.crosshair.main);
+  root.setProperty('--crosshair-glow', t.crosshair.glow);
+  root.setProperty('--bubble', t.bubble.main);
+  root.setProperty('--bubble-glow', t.bubble.glow);
+  root.setProperty('--shutter', t.shutter.main);
+  root.setProperty('--shutter-glow', t.shutter.glow);
 }
 
 // ---------------------------------------------------------------- canvas geometry
@@ -76,7 +85,6 @@ function loadImage(file) {
   });
 }
 
-/** Fits the photo into its canvas (contain), and remembers the mapping. */
 function layoutCanvas(canvas) {
   const img = state.image;
   if (!img) return;
@@ -87,12 +95,12 @@ function layoutCanvas(canvas) {
 
   const contain = Math.min(rect.width / img.width, rect.height / img.height);
   const scale = contain * state.zoom;
-  const drawW = img.width * scale;
-  const drawH = img.height * scale;
-  const offsetX = (rect.width - drawW) / 2 + state.pan.x;
-  const offsetY = (rect.height - drawH) / 2 + state.pan.y;
-
-  state.view = { scale, offsetX, offsetY, dpr };
+  state.view = {
+    scale,
+    offsetX: (rect.width - img.width * scale) / 2 + state.pan.x,
+    offsetY: (rect.height - img.height * scale) / 2 + state.pan.y,
+    dpr,
+  };
 }
 
 const toCanvas = (p) => ({
@@ -100,13 +108,13 @@ const toCanvas = (p) => ({
   y: state.view.offsetY + p.y * state.view.scale,
 });
 
-const toImage = (clientX, clientY, canvas) => {
+function toImage(clientX, clientY, canvas) {
   const rect = canvas.getBoundingClientRect();
   return {
     x: (clientX - rect.left - state.view.offsetX) / state.view.scale,
     y: (clientY - rect.top - state.view.offsetY) / state.view.scale,
   };
-};
+}
 
 function paintImage(ctx, canvas) {
   if (!state.image) return;
@@ -117,7 +125,7 @@ function paintImage(ctx, canvas) {
   ctx.drawImage(state.image, offsetX, offsetY, state.image.width * scale, state.image.height * scale);
 }
 
-// ---------------------------------------------------------------- calibration screen
+// ---------------------------------------------------------------- calibration
 
 function paintCalibrate() {
   const canvas = $('cal-canvas');
@@ -126,10 +134,9 @@ function paintCalibrate() {
   const ctx = canvas.getContext('2d');
   paintImage(ctx, canvas);
 
-  const dpr = state.view.dpr;
   if (state.coinCircle) {
     const c = toCanvas({ x: state.coinCircle.cx, y: state.coinCircle.cy });
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.setTransform(state.view.dpr, 0, 0, state.view.dpr, 0, 0);
     ctx.beginPath();
     ctx.arc(c.x, c.y, state.coinCircle.r * state.view.scale, 0, Math.PI * 2);
     ctx.strokeStyle = '#34c759';
@@ -147,40 +154,33 @@ function fitCoinAt(point) {
   ctx.drawImage(img, 0, 0);
   const { data } = ctx.getImageData(0, 0, img.width, img.height);
 
-  const result = JSON.parse(
-    fit_coin_json(new Uint8Array(data.buffer), img.width, img.height, point.x, point.y),
-  );
-
-  if (!result.ok) {
+  const r = JSON.parse(fit_coin_json(new Uint8Array(data.buffer), img.width, img.height, point.x, point.y));
+  if (!r.ok) {
     state.coinCircle = null;
-    $('cal-status').textContent = 'No edge there — tap the coin centre';
-    $('cal-status').className = 'fine status failed';
+    $('cal-status').textContent = 'No edge there — tap the coin';
+    $('cal-status').className = 'cal-status failed';
     paintCalibrate();
     return;
   }
-
-  state.coinCircle = { cx: result.cx, cy: result.cy, r: result.r };
-  state.pxPerMm = (result.r * 2) / state.coin.diameter;
-  $('cal-status').textContent =
-    `Coin found ⌀ ${(result.r * 2).toFixed(0)} px · ${state.pxPerMm.toFixed(3)} px/mm`;
-  $('cal-status').className = 'fine status found';
+  state.coinCircle = { cx: r.cx, cy: r.cy, r: r.r };
+  state.pxPerMm = (r.r * 2) / state.coin.diameter;
+  $('cal-status').textContent = `${state.pxPerMm.toFixed(3)} px/mm · tap to redo`;
+  $('cal-status').className = 'cal-status found';
   paintCalibrate();
 }
 
 function setCoin(def) {
   state.coin = def;
-  $('cal-pick-coin').textContent = def.name;
   $('cal-coin-name').textContent = def.name;
   $('cal-coin-dia').textContent = `${def.diameter} mm`;
-  // A new coin invalidates the fit: the radius is the same but the mm/px changes.
   if (state.coinCircle) {
     state.pxPerMm = (state.coinCircle.r * 2) / def.diameter;
     $('cal-status').textContent = `${state.pxPerMm.toFixed(3)} px/mm`;
-    $('cal-status').className = 'fine status found';
+    $('cal-status').className = 'cal-status found';
   }
 }
 
-// ---------------------------------------------------------------- measurement screen
+// ---------------------------------------------------------------- measure
 
 function paintMeasure() {
   const canvas = $('measure-canvas');
@@ -191,47 +191,48 @@ function paintMeasure() {
   paintImage(ctx, canvas);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-  // The coin, faint, as a reminder of the scale.
   if (state.coinCircle) {
     const c = toCanvas({ x: state.coinCircle.cx, y: state.coinCircle.cy });
     ctx.beginPath();
     ctx.arc(c.x, c.y, state.coinCircle.r * state.view.scale, 0, Math.PI * 2);
-    ctx.strokeStyle = 'rgba(245, 184, 0, 0.55)';
+    ctx.strokeStyle = 'rgba(245, 184, 0, 0.5)';
     ctx.lineWidth = 2;
     ctx.stroke();
   }
 
-  for (const m of state.measurements) {
-    const color = m.reading?.color?.main ?? '#3B82F6';
-    drawShape(ctx, m, color);
-  }
+  for (const m of state.measurements) drawMeasurement(ctx, m);
 
-  // The measurement in progress.
-  const color = MODE_COLORS[state.mode] ?? '#3B82F6';
+  const tint = MODE_TINT[state.mode] ?? MODE_TINT.distance;
   const pts = state.points.map(toCanvas);
   if (pts.length) {
-    ctx.strokeStyle = color;
+    ctx.strokeStyle = tint.main;
     ctx.lineWidth = 2.5;
     ctx.beginPath();
     ctx.moveTo(pts[0].x, pts[0].y);
     for (const p of pts.slice(1)) ctx.lineTo(p.x, p.y);
-    if (state.cursor && (state.mode === 'distance' || state.mode === 'angle' || state.mode === 'rectangle')) {
+    if (state.cursor && ['distance', 'angle', 'rectangle'].includes(state.mode)) {
       const c = toCanvas(state.cursor);
       ctx.lineTo(c.x, c.y);
       if (state.mode === 'rectangle') ctx.lineTo(pts[0].x, c.y);
     }
     ctx.stroke();
-    for (const p of pts) dot(ctx, p, color);
+    for (const p of pts) dot(ctx, p, tint.main);
+  }
+
+  // A snap guide, as the app draws when the cursor locks to an axis.
+  if (state.snapped && state.points.length && state.cursor) {
+    const first = toCanvas(state.points[0]);
+    const c = toCanvas(state.cursor);
+    ctx.save();
+    ctx.strokeStyle = 'rgba(255,255,255,0.35)';
+    ctx.setLineDash([5, 5]);
+    ctx.beginPath();
+    ctx.moveTo(first.x, first.y);
+    ctx.lineTo(c.x, c.y);
+    ctx.stroke();
+    ctx.restore();
   }
 }
-
-const MODE_COLORS = {
-  distance: '#3B82F6',
-  angle: '#10B981',
-  circle: '#EF4444',
-  rectangle: '#DC2626',
-  freehand: '#10B981',
-};
 
 function dot(ctx, p, color) {
   ctx.beginPath();
@@ -243,7 +244,8 @@ function dot(ctx, p, color) {
   ctx.stroke();
 }
 
-function drawShape(ctx, m, color) {
+function drawMeasurement(ctx, m) {
+  const color = m.reading?.color?.main ?? MODE_TINT[m.mode]?.main ?? '#3B82F6';
   const pts = m.points.map(toCanvas);
   if (!pts.length) return;
   ctx.strokeStyle = color;
@@ -258,40 +260,32 @@ function drawShape(ctx, m, color) {
     return;
   }
 
-  if (m.mode === 'freehand' || m.mode === 'polygon') {
-    ctx.beginPath();
-    ctx.moveTo(pts[0].x, pts[0].y);
-    for (const p of pts.slice(1)) ctx.lineTo(p.x, p.y);
-    if (m.closed) {
-      ctx.closePath();
-      ctx.fillStyle = `${color}22`;
-      ctx.fill();
-    }
-    ctx.stroke();
-    return;
+  // A box is stored as two opposite corners; draw all four so it reads as a rectangle.
+  let outline = pts;
+  if (m.mode === 'rectangle' && pts.length >= 2) {
+    const [a, b] = pts;
+    outline = [a, { x: b.x, y: a.y }, b, { x: a.x, y: b.y }];
   }
 
   ctx.beginPath();
-  ctx.moveTo(pts[0].x, pts[0].y);
-  for (const p of pts.slice(1)) ctx.lineTo(p.x, p.y);
-  if (m.mode === 'rectangle' && pts.length >= 2) {
+  ctx.moveTo(outline[0].x, outline[0].y);
+  for (const p of outline.slice(1)) ctx.lineTo(p.x, p.y);
+  if (m.closed || m.mode === 'rectangle') {
     ctx.closePath();
-    ctx.fillStyle = `${color}18`;
+    ctx.fillStyle = `${color}22`;
     ctx.fill();
   }
   ctx.stroke();
-  for (const p of pts) dot(ctx, p, color);
+  if (m.mode !== 'freehand' || m.points.length <= 8) for (const p of outline) dot(ctx, p, color);
 }
 
-/** Recomputes every reading through the Rust engine and re-renders the labels. */
 function refreshReadings() {
   const labels = $('labels');
   labels.innerHTML = '';
   if (!state.measurements.length) return;
 
-  const session = sessionJson({ includePartial: false });
   const depths = JSON.stringify(state.measurements.map((m) => m.depth ?? null));
-  const result = JSON.parse(read_session_json(session, depths, state.unitSystem));
+  const result = JSON.parse(read_session_json(sessionJson(), depths, state.unitSystem));
   if (!result.ok) return;
 
   result.readings.forEach((reading, i) => {
@@ -304,34 +298,29 @@ function refreshReadings() {
 
     const el = document.createElement('div');
     el.className = 'label';
-    const name = m.label ? `${m.label}\n` : '';
-    el.textContent = `${name}${reading.text}`;
-    el.style.whiteSpace = 'pre';
+    el.textContent = m.label ? `${m.label}\n${reading.text}` : reading.text;
+    if (reading.volume) el.textContent += `\n${reading.volume}`;
     el.style.left = `${p.x}px`;
     el.style.top = `${p.y}px`;
     el.style.color = reading.color?.main ?? '#fff';
-    el.addEventListener('pointerdown', () => promptLabel(i));
+
     labels.append(el);
   });
 }
 
-/** The app's label modal: rename a measurement, and add a depth to get a volume. */
-function promptLabel(index) {
-  const m = state.measurements[index];
-  if (!m) return;
-  const current = m.label ?? '';
-  const next = window.prompt('Label this measurement (leave blank to clear)', current);
-  if (next === null) return;
-  m.label = next.trim() || null;
-
-  if (m.reading?.area) {
-    const depth = window.prompt('Depth in mm for a volume? (blank to skip)', m.depth ? String(m.depth) : '');
-    if (depth !== null) {
-      const parsed = Number.parseFloat(depth);
-      m.depth = Number.isFinite(parsed) && parsed > 0 ? parsed : undefined;
-    }
+/** The measurement whose badge is under a screen point, if any. */
+function hitLabel(clientX, clientY) {
+  const canvas = $('measure-canvas');
+  const rect = canvas.getBoundingClientRect();
+  const x = clientX - rect.left;
+  const y = clientY - rect.top;
+  for (let i = state.measurements.length - 1; i >= 0; i--) {
+    const anchor = anchorFor(state.measurements[i]);
+    if (!anchor) continue;
+    const c = toCanvas(anchor);
+    if (Math.hypot(c.x - x, c.y - y) < 26) return i;
   }
-  refreshReadings();
+  return null;
 }
 
 function anchorFor(m) {
@@ -347,32 +336,11 @@ function anchorFor(m) {
   return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
 }
 
-function sessionJson({ includePartial = false } = {}) {
-  const measurements = state.measurements.map((m, i) => ({
-    id: m.id ?? String(i),
-    mode: m.mode,
-    is_closed: m.closed ?? m.mode !== 'distance',
-    label: m.label ?? null,
-    points: m.points,
-  }));
-
-  if (includePartial && state.points.length >= 2) {
-    measurements.push({
-      id: 'partial',
-      mode: state.mode,
-      is_closed: state.mode !== 'distance' && state.mode !== 'angle',
-      points: state.points,
-    });
-  }
-
+function sessionJson() {
   return JSON.stringify({
     image_width: state.image?.width ?? 1,
     image_height: state.image?.height ?? 1,
-    calibration: {
-      pixels_per_unit: state.pxPerMm || 1,
-      unit: 'mm',
-      calibration_type: 'coin',
-    },
+    calibration: { pixels_per_unit: state.pxPerMm || 1, unit: 'mm', calibration_type: 'coin' },
     coin_circle: state.coinCircle && state.coin
       ? {
           center_x: state.coinCircle.cx,
@@ -382,7 +350,13 @@ function sessionJson({ includePartial = false } = {}) {
           coin_diameter_mm: state.coin.diameter,
         }
       : null,
-    measurements,
+    measurements: state.measurements.map((m, i) => ({
+      id: m.id ?? String(i),
+      mode: m.mode,
+      is_closed: m.closed ?? !['distance', 'angle'].includes(m.mode),
+      label: m.label ?? null,
+      points: m.points,
+    })),
     label: 'PanHandler',
   });
 }
@@ -397,22 +371,28 @@ function beginMeasureCanvas() {
     canvas.setPointerCapture(event.pointerId);
     const p = toImage(event.clientX, event.clientY, canvas);
 
-    if (state.mode === 'circle' || state.mode === 'rectangle') {
+    // Tap a measurement's badge to edit it, rather than starting a new point there.
+    const hit = hitLabel(event.clientX, event.clientY);
+    if (hit !== null && !state.points.length) {
+      openLabel(hit);
+      return;
+    }
+
+    if (['circle', 'rectangle', 'freehand'].includes(state.mode)) {
       state.dragging = true;
       state.dragStart = p;
       state.points = [p];
       return;
     }
 
-    if (state.mode === 'freehand') {
-      state.dragging = true;
-      state.points = [p];
-      return;
+    // distance / angle: discrete taps, with alignment snap on the second point
+    let point = p;
+    if (state.points.length === 1) {
+      const s = JSON.parse(snap_json(state.points[0].x, state.points[0].y, p.x, p.y));
+      if (s.snapped) point = { x: s.x, y: s.y };
     }
-
-    // distance / angle: discrete taps
-    state.points.push(p);
-    if (state.points.length >= POINTS_NEEDED[state.mode]) completeMeasurement();
+    state.points.push(point);
+    if (state.points.length >= NEEDED[state.mode]) completeMeasurement();
     else paintMeasure();
   });
 
@@ -421,17 +401,16 @@ function beginMeasureCanvas() {
     const p = toImage(event.clientX, event.clientY, canvas);
 
     if (state.dragging) {
-      if (state.mode === 'freehand') {
-        state.points.push(p);
-      } else {
-        state.points = [state.dragStart, p];
-      }
+      if (state.mode === 'freehand') state.points.push(p);
+      else state.points = [state.dragStart, p];
       paintMeasure();
       return;
     }
 
-    if (state.points.length) {
-      state.cursor = p;
+    if (state.points.length === 1) {
+      const s = JSON.parse(snap_json(state.points[0].x, state.points[0].y, p.x, p.y));
+      state.snapped = s.snapped;
+      state.cursor = s.snapped ? { x: s.x, y: s.y } : p;
       paintMeasure();
     }
   });
@@ -443,8 +422,7 @@ function beginMeasureCanvas() {
 
     if (state.mode === 'circle' || state.mode === 'rectangle') {
       state.points = [state.dragStart, p];
-      const moved = Math.hypot(p.x - state.dragStart.x, p.y - state.dragStart.y);
-      if (moved > 3) completeMeasurement();
+      if (Math.hypot(p.x - state.dragStart.x, p.y - state.dragStart.y) > 3) completeMeasurement();
       else state.points = [];
     } else if (state.mode === 'freehand') {
       if (state.points.length > 2) completeMeasurement(true);
@@ -455,20 +433,45 @@ function beginMeasureCanvas() {
 }
 
 function completeMeasurement(closed = true) {
-  const points = state.points.slice();
-  if (!points.length) return;
-  state.measurements.push({
+  if (!state.points.length) return;
+  const m = {
     id: `${Date.now()}`,
     mode: state.mode,
-    points,
-    closed: state.mode === 'freehand' ? closed : state.mode !== 'distance' && state.mode !== 'angle',
+    points: state.points.slice(),
+    closed: state.mode === 'freehand' ? closed : !['distance', 'angle'].includes(state.mode),
     reading: null,
-  });
+  };
+  state.measurements.push(m);
   state.points = [];
   state.cursor = null;
+  state.snapped = false;
+
+  // Four connected distance lines that close become one polygon, as in the app.
+  if (m.mode === 'distance') mergePolygon(m.id);
+
   refreshReadings();
   paintMeasure();
-  closeSheetIfAny();
+}
+
+function mergePolygon(lastId) {
+  const segments = state.measurements
+    .filter((m) => m.mode === 'distance')
+    .map((m) => ({ id: m.id, a: [m.points[0].x, m.points[0].y], b: [m.points[1].x, m.points[1].y] }));
+  if (segments.length < 3) return;
+
+  const r = JSON.parse(detect_polygon_json(JSON.stringify(segments), lastId));
+  if (!r.ok || !r.polygon) return;
+
+  const used = new Set(r.polygon.segments);
+  const points = r.polygon.points.map((p) => ({ x: p.x, y: p.y }));
+  state.measurements = state.measurements.filter((m) => !used.has(m.id));
+  state.measurements.push({
+    id: `poly-${Date.now()}`,
+    mode: 'polygon',
+    points,
+    closed: true,
+    reading: null,
+  });
 }
 
 function undo() {
@@ -485,26 +488,49 @@ function clearAll() {
   paintMeasure();
 }
 
-function closeSheetIfAny() {
-  for (const s of document.querySelectorAll('.sheet.open')) s.classList.remove('open');
+// ---------------------------------------------------------------- label sheet
+
+function openLabel(index) {
+  const m = state.measurements[index];
+  if (!m) return;
+  state.labelTarget = index;
+  $('label-input').value = m.label ?? '';
+  $('depth-input').value = m.depth ? String(m.depth) : '';
+  openSheet('sheet-label');
 }
 
-// ---------------------------------------------------------------- coin picker
+function saveLabel() {
+  const m = state.measurements[state.labelTarget];
+  if (!m) return;
+  const name = $('label-input').value.trim();
+  m.label = name || null;
+  const depth = Number.parseFloat($('depth-input').value);
+  m.depth = Number.isFinite(depth) && depth > 0 ? depth : undefined;
+  closeSheet('sheet-label');
+  refreshReadings();
+}
+
+function deleteMeasurement() {
+  if (state.labelTarget === null) return;
+  state.measurements.splice(state.labelTarget, 1);
+  closeSheet('sheet-label');
+  refreshReadings();
+  paintMeasure();
+}
+
+// ---------------------------------------------------------------- coins
 
 function renderCoinList(query = '') {
   const list = $('coin-list');
   const q = query.trim().toLowerCase();
   list.innerHTML = '';
-
   let shown = 0;
+
   for (const cat of state.coins) {
     const coins = cat.coins.filter((c) =>
-      !q ||
-      c.name.toLowerCase().includes(q) ||
+      !q || c.name.toLowerCase().includes(q) ||
       (c.nativeName ?? '').toLowerCase().includes(q) ||
-      c.country.toLowerCase().includes(q) ||
-      c.currency.toLowerCase().includes(q),
-    );
+      c.country.toLowerCase().includes(q));
     if (!coins.length) continue;
 
     const group = document.createElement('div');
@@ -516,7 +542,7 @@ function renderCoinList(query = '') {
       shown += 1;
       const row = document.createElement('button');
       row.className = 'coin-row';
-      row.innerHTML = `<span class="name"></span><span class="dia"></span>`;
+      row.innerHTML = '<span class="name"></span><span class="dia"></span>';
       row.querySelector('.name').textContent = coin.name;
       row.querySelector('.dia').textContent = `${coin.diameter} mm`;
       row.addEventListener('click', () => {
@@ -537,44 +563,39 @@ function renderCoinList(query = '') {
 
 // ---------------------------------------------------------------- export
 
-function buildBundle() {
-  if (!state.image || !state.coinCircle || !state.measurements.length) return null;
-  const result = JSON.parse(build_bundle_json(sessionJson(), 3, null, null));
-  return result.ok ? result : null;
-}
-
 function showExport() {
-  const bundle = buildBundle();
-  if (!bundle) {
-    alert('Measure something first.');
+  if (!state.image || !state.coinCircle || !state.measurements.length) {
+    $('cal-status').textContent = 'Measure something first';
     return;
   }
-  state.bundle = bundle;
-  const b = bundle.bounds_mm;
+  const result = JSON.parse(build_bundle_json(sessionJson(), 3, null, null));
+  if (!result.ok) return;
+  state.bundle = result;
+
+  const b = result.bounds_mm;
   $('export-readout').innerHTML = '';
   for (const [label, value] of [
-    ['Scale', `${bundle.mm_per_pixel.toFixed(4)} mm/px`],
+    ['Scale', `${result.mm_per_pixel.toFixed(4)} mm/px`],
     ['Size', `${(b.max_x - b.min_x).toFixed(2)} × ${(b.max_y - b.min_y).toFixed(2)} mm`],
-    ['Curves', String(bundle.curves)],
-    ['Coin', bundle.coin_mm ? `${bundle.coin_mm.name} · ${bundle.coin_mm.diameter_mm} mm` : 'none'],
+    ['Curves', String(result.curves)],
+    ['Coin', result.coin_mm ? `${result.coin_mm.name} · ${result.coin_mm.diameter_mm} mm` : 'none'],
   ]) {
     const div = document.createElement('div');
-    div.innerHTML = `<span></span><strong></strong>`;
+    div.innerHTML = '<span></span><strong></strong>';
     div.querySelector('span').textContent = label;
     div.querySelector('strong').textContent = value;
     $('export-readout').append(div);
   }
   $('export-command').textContent =
-    `solidcraft-cli run ${bundle.name}.solidcraft.json --save ${bundle.name}.sc`;
-  for (const id of ['dl-dxf', 'dl-script', 'dl-svg']) $(id).disabled = false;
-  window.__phBundle = JSON.stringify(bundle);
+    `solidcraft-cli run ${result.name}.solidcraft.json --save ${result.name}.sc`;
+  window.__phBundle = JSON.stringify(result);
   openSheet('sheet-export');
 }
 
 function download(filename, body, mime) {
   const url = URL.createObjectURL(new Blob([body], { type: mime }));
   const a = document.createElement('a');
-  a.href = url;
+  a.href = filename;
   a.download = filename;
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 4000);
@@ -582,11 +603,26 @@ function download(filename, body, mime) {
 
 // ---------------------------------------------------------------- wiring
 
-function wire() {
-  // Quote → photo
-  $('screen-quote').addEventListener('click', () => show('screen-photo'));
+function setMode(mode) {
+  state.mode = mode;
+  state.points = [];
+  state.cursor = null;
+  state.snapped = false;
+  const tint = MODE_TINT[mode];
+  for (const btn of document.querySelectorAll('.mode')) {
+    const on = btn.dataset.mode === mode;
+    btn.setAttribute('aria-selected', String(on));
+    if (on) {
+      btn.style.setProperty('--mode-color', tint.main);
+      btn.style.setProperty('--mode-glow', tint.glow);
+    }
+  }
+  paintMeasure();
+}
 
-  // Photo pickers
+function wire() {
+  $('screen-quote').addEventListener('click', () => show('screen-camera'));
+
   const onFile = async (event) => {
     const file = event.target.files?.[0];
     if (!file) return;
@@ -597,72 +633,87 @@ function wire() {
     state.points = [];
     state.zoom = 1;
     state.pan = { x: 0, y: 0 };
-    $('cal-status').textContent = 'Tap the coin to find its edge';
-    $('cal-status').className = 'fine status';
+    $('cal-status').textContent = "Match the coin's outer edge";
+    $('cal-status').className = 'cal-status';
+    $('cal-zoom').textContent = '1.00×';
     show('screen-calibrate');
     requestAnimationFrame(paintCalibrate);
   };
   $('photo-input').addEventListener('change', onFile);
   $('library-input').addEventListener('change', onFile);
 
-  // Calibration
   const calCanvas = $('cal-canvas');
-  calCanvas.addEventListener('pointerdown', (event) => {
-    if (!state.image) return;
-    fitCoinAt(toImage(event.clientX, event.clientY, calCanvas));
+  calCanvas.addEventListener('pointerdown', (e) => {
+    if (state.image) fitCoinAt(toImage(e.clientX, e.clientY, calCanvas));
   });
-  $('cal-back').addEventListener('click', () => show('screen-photo'));
-  $('cal-pick-coin').addEventListener('click', () => {
+  // Pinch-free zoom: wheel and the two-finger gesture both scale the photo.
+  calCanvas.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    state.zoom = Math.min(6, Math.max(1, state.zoom * (e.deltaY < 0 ? 1.12 : 0.9)));
+    $('cal-zoom').textContent = `${state.zoom.toFixed(2)}×`;
+    paintCalibrate();
+  }, { passive: false });
+
+  $('cal-back').addEventListener('click', () => show('screen-camera'));
+  $('cal-coin-btn').addEventListener('click', () => {
     $('coin-search').value = '';
     renderCoinList();
     openSheet('sheet-coin');
   });
-  $('coin-close').addEventListener('click', () => closeSheet('sheet-coin'));
-  $('coin-search').addEventListener('input', (e) => renderCoinList(e.target.value));
-  $('cal-zoom-in').addEventListener('click', () => { state.zoom = Math.min(6, state.zoom * 1.5); paintCalibrate(); $('cal-zoom').textContent = `${state.zoom.toFixed(2)}×`; });
-  $('cal-zoom-out').addEventListener('click', () => { state.zoom = Math.max(1, state.zoom / 1.5); paintCalibrate(); $('cal-zoom').textContent = `${state.zoom.toFixed(2)}×`; });
+  $('cal-help').addEventListener('click', () => openSheet('sheet-help'));
   $('cal-lock').addEventListener('click', () => {
     if (!state.coinCircle) {
       $('cal-status').textContent = 'Tap the coin first';
-      $('cal-status').className = 'fine status failed';
+      $('cal-status').className = 'cal-status failed';
       return;
     }
-    $('cal-chip').textContent = `${state.coin.name} • ${state.coin.diameter}mm`;
+    $('cal-chip-text').textContent = `${state.coin.name} • ${state.coin.diameter}mm`;
     show('screen-measure');
     requestAnimationFrame(() => { paintMeasure(); refreshReadings(); });
   });
 
-  // Measurement
   beginMeasureCanvas();
   for (const btn of document.querySelectorAll('.mode')) {
     btn.addEventListener('click', () => setMode(btn.dataset.mode));
   }
-  $('measure-back').addEventListener('click', () => show('screen-photo'));
-  $('act-undo').addEventListener('click', undo);
-  $('act-clear').addEventListener('click', clearAll);
-  $('act-cad').addEventListener('click', showExport);
-  $('act-share').addEventListener('click', shareImage);
-  $('unit-toggle').addEventListener('click', () => {
-    state.unitSystem = state.unitSystem === 'metric' ? 'imperial' : 'metric';
-    $('unit-toggle').textContent = state.unitSystem === 'metric' ? 'mm' : 'in';
-    refreshReadings();
+  // Swipe the tool row to cycle, as the app's mode swipe does.
+  const row = $('mode-row');
+  let startX = null;
+  row.addEventListener('touchstart', (e) => { startX = e.touches[0].clientX; }, { passive: true });
+  row.addEventListener('touchend', (e) => {
+    if (startX === null) return;
+    const dx = e.changedTouches[0].clientX - startX;
+    startX = null;
+    if (Math.abs(dx) < 45) return;
+    const i = MODES.indexOf(state.mode);
+    setMode(MODES[(i + (dx < 0 ? 1 : MODES.length - 1)) % MODES.length]);
   });
 
-  // Help
-  $('btn-help').addEventListener('click', () => openSheet('sheet-help'));
-  $('help-close').addEventListener('click', () => closeSheet('sheet-help'));
+  $('measure-back').addEventListener('click', () => show('screen-camera'));
+  $('measure-help').addEventListener('click', () => openSheet('sheet-help'));
+  $('act-measure').addEventListener('click', () => { state.points = []; paintMeasure(); });
+  $('act-undo').addEventListener('click', undo);
+  $('act-clear').addEventListener('click', clearAll);
+  $('act-share').addEventListener('click', shareImage);
+  $('act-cad').addEventListener('click', showExport);
 
-  // Export
+  $('cam-help').addEventListener('click', () => openSheet('sheet-help'));
+  $('cam-coin').addEventListener('click', () => { renderCoinList(); openSheet('sheet-coin'); });
+
+  $('coin-close').addEventListener('click', () => closeSheet('sheet-coin'));
+  $('coin-search').addEventListener('input', (e) => renderCoinList(e.target.value));
+  $('help-close').addEventListener('click', () => closeSheet('sheet-help'));
   $('export-close').addEventListener('click', () => closeSheet('sheet-export'));
+  $('label-close').addEventListener('click', () => closeSheet('sheet-label'));
+  $('label-save').addEventListener('click', saveLabel);
+  $('label-delete').addEventListener('click', deleteMeasurement);
+
   $('dl-dxf').addEventListener('click', () => state.bundle && download(`${state.bundle.name}.dxf`, state.bundle.dxf, 'application/dxf'));
   $('dl-script').addEventListener('click', () => state.bundle && download(`${state.bundle.name}.solidcraft.json`, state.bundle.script, 'application/json'));
   $('dl-svg').addEventListener('click', () => state.bundle && download(`${state.bundle.name}-trace.svg`, state.bundle.svg, 'image/svg+xml'));
 
-  // Sheets close on backdrop tap
   for (const sheet of document.querySelectorAll('.sheet')) {
-    sheet.addEventListener('click', (event) => {
-      if (event.target === sheet) sheet.classList.remove('open');
-    });
+    sheet.addEventListener('click', (e) => { if (e.target === sheet) sheet.classList.remove('open'); });
   }
 
   window.addEventListener('resize', () => {
@@ -670,33 +721,27 @@ function wire() {
     if ($('screen-measure').classList.contains('active')) { paintMeasure(); refreshReadings(); }
   });
 
-  // Swipe the mode row to cycle tools, like the app's mode swipe.
-  const modesEl = document.querySelector('.modes');
-  let touchStart = null;
-  modesEl.addEventListener('touchstart', (e) => { touchStart = e.touches[0].clientX; }, { passive: true });
-  modesEl.addEventListener('touchend', (e) => {
-    if (touchStart === null) return;
-    const dx = e.changedTouches[0].clientX - touchStart;
-    touchStart = null;
-    if (Math.abs(dx) < 50) return;
-    const i = MODES.indexOf(state.mode);
-    setMode(MODES[(i + (dx < 0 ? 1 : MODES.length - 1)) % MODES.length]);
-  });
-}
-
-function setMode(mode) {
-  state.mode = mode;
-  state.points = [];
-  state.cursor = null;
-  for (const btn of document.querySelectorAll('.mode')) {
-    btn.setAttribute('aria-selected', String(btn.dataset.mode === mode));
+  // The level bubble follows the pointer tilt on a device with motion sensors.
+  if (window.DeviceOrientationEvent) {
+    window.addEventListener('deviceorientation', (e) => {
+      const bubble = $('bubble');
+      const gamma = Math.max(-30, Math.min(30, e.gamma ?? 0));
+      bubble.style.transform = `translateX(${(gamma / 30) * 55}px)`;
+      const guidance = $('guidance');
+      if (Math.abs(gamma) < 3) {
+        guidance.textContent = 'Level';
+        guidance.classList.add('show');
+      } else {
+        guidance.textContent = gamma > 0 ? 'Tilt left' : 'Tilt right';
+        guidance.classList.add('show');
+      }
+    }, { passive: true });
   }
-  paintMeasure();
 }
 
 async function shareImage() {
   const canvas = $('measure-canvas');
-  const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.92));
+  const blob = await new Promise((r) => canvas.toBlob(r, 'image/jpeg', 0.92));
   if (!blob) return;
   const file = new File([blob], 'PanHandler.jpg', { type: 'image/jpeg' });
   if (navigator.canShare?.({ files: [file] })) {
@@ -709,8 +754,6 @@ async function shareImage() {
 // ---------------------------------------------------------------- boot
 
 async function main() {
-  // The wasm URL carries the same build stamp as the module: without it a browser serves
-  // the previous binary from cache and the glue calls exports that are not there.
   await init(new URL('./wasm/panhandler_bg.wasm?v=BUILD', import.meta.url));
 
   const [coins, quotes] = await Promise.all([
@@ -720,18 +763,20 @@ async function main() {
   state.coins = coins;
   state.quotes = quotes;
 
+  applyTheme(Math.floor(Math.random() * 7));
+
   const quarter = coins.flatMap((c) => c.coins).find((c) => c.name === 'Quarter' && c.currency === 'USD');
   setCoin(quarter ?? coins[0].coins[0]);
 
-  renderQuote();
+  const q = quotes[Math.floor(Math.random() * quotes.length)];
+  $('quote-text').textContent = `“${q.text}”`;
+  $('quote-author').textContent = q.year ? `— ${q.author}, ${q.year}` : `— ${q.author}`;
+
   wire();
-  setMode('distance');
+  setMode('rectangle');
   show('screen-quote');
 
-  // Exposed for tests and for anyone poking at it from the console.
   window.__ph = state;
-
-  // Deep link straight into a screen for testing: ?screen=measure
   const wanted = new URLSearchParams(location.search).get('screen');
   if (wanted) show(`screen-${wanted}`);
 }

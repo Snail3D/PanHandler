@@ -13,3 +13,5 @@ node_modules
 .npmrc
 wrangler.jsonc
 README.md
+
+.wrangler/

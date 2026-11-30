@@ -169,6 +169,64 @@ pub fn format_length_json(value: f64, unit: &str, system: &str) -> String {
     json(&serde_json::json!({ "ok": true, "text": text }))
 }
 
+/// The session theme for an index, so the web build wears the app's colours.
+#[wasm_bindgen]
+pub fn theme_json(index: u32) -> String {
+    json(&panhandler_core::theme::theme(index as usize))
+}
+
+/// Snaps a cursor to horizontal or vertical alignment with the first point.
+#[wasm_bindgen]
+pub fn snap_json(first_x: f64, first_y: f64, cursor_x: f64, cursor_y: f64) -> String {
+    use panhandler_core::geometry::PixelPoint;
+    let r = panhandler_core::snap::snap_to_alignment(
+        PixelPoint { x: first_x, y: first_y },
+        PixelPoint { x: cursor_x, y: cursor_y },
+    );
+    json(&serde_json::json!({
+        "ok": true,
+        "x": r.point.x,
+        "y": r.point.y,
+        "snapped": r.snapped,
+        "axis": r.axis,
+    }))
+}
+
+/// Detects a closed polygon ending at the last of `segments_json`
+/// (`[{"id": "...", "a": [x, y], "b": [x, y]}, ...]`).
+#[wasm_bindgen]
+pub fn detect_polygon_json(segments_json: &str, last_id: &str) -> String {
+    use panhandler_core::geometry::PixelPoint;
+    use panhandler_core::snap::{detect_polygon, Segment};
+
+    let raw: Vec<serde_json::Value> = match serde_json::from_str(segments_json) {
+        Ok(v) => v,
+        Err(e) => return error(format!("segments: {e}")),
+    };
+    let mut segments = Vec::with_capacity(raw.len());
+    for v in raw {
+        let point = |k: &str| -> Option<PixelPoint> {
+            let a = v.get(k)?.as_array()?;
+            Some(PixelPoint { x: a.first()?.as_f64()?, y: a.get(1)?.as_f64()? })
+        };
+        let (Some(a), Some(b)) = (point("a"), point("b")) else {
+            return error("each segment needs a and b as [x, y]");
+        };
+        segments.push(Segment { id: v.get("id").and_then(|i| i.as_str()).unwrap_or("").to_string(), a, b });
+    }
+
+    match detect_polygon(&segments, last_id) {
+        Some(p) => json(&serde_json::json!({
+            "ok": true,
+            "points": p.points,
+            "segments": p.segments,
+            "perimeter_px": p.perimeter_px,
+            "area_px2": p.area_px2,
+        })),
+        None => json(&serde_json::json!({ "ok": true, "polygon": null })),
+    }
+}
+
 /// The coin table as JSON, for the web app's picker.
 #[wasm_bindgen]
 pub fn coins_json() -> String {
