@@ -11,3 +11,5 @@ node_modules
 .git
 .DS_Store
 .npmrc
+wrangler.jsonc
+README.md

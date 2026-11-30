@@ -1,11 +1,7 @@
 {
-  "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "web",
-  "compatibility_date": "2026-11-27",
-  "observability": {
-    "enabled": true
-  },
-  "assets": {
-    "directory": "."
-  }
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  "name": "panhandler",
+  "compatibility_date": "2026-11-30",
+  "observability": { "enabled": true },
+  "assets": { "directory": "." }
 }

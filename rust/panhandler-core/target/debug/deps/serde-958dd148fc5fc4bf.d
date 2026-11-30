@@ -1,0 +1,14 @@
+/Users/snailmac/panhandler/rust/panhandler-core/target/debug/deps/serde-958dd148fc5fc4bf.d: /Users/snailmac/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.229/src/lib.rs /Users/snailmac/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.229/src/integer128.rs /Users/snailmac/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.229/src/private/mod.rs /Users/snailmac/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.229/src/private/de.rs /Users/snailmac/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.229/src/private/ser.rs /Users/snailmac/panhandler/rust/panhandler-core/target/debug/build/serde-373b73f04bf20b5c/out/private.rs
+
+/Users/snailmac/panhandler/rust/panhandler-core/target/debug/deps/libserde-958dd148fc5fc4bf.rlib: /Users/snailmac/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.229/src/lib.rs /Users/snailmac/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.229/src/integer128.rs /Users/snailmac/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.229/src/private/mod.rs /Users/snailmac/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.229/src/private/de.rs /Users/snailmac/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.229/src/private/ser.rs /Users/snailmac/panhandler/rust/panhandler-core/target/debug/build/serde-373b73f04bf20b5c/out/private.rs
+
+/Users/snailmac/panhandler/rust/panhandler-core/target/debug/deps/libserde-958dd148fc5fc4bf.rmeta: /Users/snailmac/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.229/src/lib.rs /Users/snailmac/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.229/src/integer128.rs /Users/snailmac/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.229/src/private/mod.rs /Users/snailmac/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.229/src/private/de.rs /Users/snailmac/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.229/src/private/ser.rs /Users/snailmac/panhandler/rust/panhandler-core/target/debug/build/serde-373b73f04bf20b5c/out/private.rs
+
+/Users/snailmac/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.229/src/lib.rs:
+/Users/snailmac/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.229/src/integer128.rs:
+/Users/snailmac/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.229/src/private/mod.rs:
+/Users/snailmac/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.229/src/private/de.rs:
+/Users/snailmac/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.229/src/private/ser.rs:
+/Users/snailmac/panhandler/rust/panhandler-core/target/debug/build/serde-373b73f04bf20b5c/out/private.rs:
+
+# env-dep:OUT_DIR=/Users/snailmac/panhandler/rust/panhandler-core/target/debug/build/serde-373b73f04bf20b5c/out
