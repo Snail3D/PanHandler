@@ -56,6 +56,40 @@ export function calibration_from_fit_json(radius_px, coin_diameter_mm) {
 }
 
 /**
+ * Alignment and stability for the camera screen: the auto-capture decision.
+ * @param {number} beta
+ * @param {number} gamma
+ * @param {string} recent_tilts_json
+ * @param {string} recent_accel_json
+ * @returns {string}
+ */
+export function capture_json(beta, gamma, recent_tilts_json, recent_accel_json) {
+    let deferred5_0;
+    let deferred5_1;
+    try {
+        const val3 = +beta;
+        const val4 = +gamma;
+        let ptr0, len0, ptr1, len1;
+        try {
+            ptr0 = passStringToWasm0(recent_tilts_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+            len0 = WASM_VECTOR_LEN;
+            ptr1 = passStringToWasm0(recent_accel_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+            len1 = WASM_VECTOR_LEN;
+        } catch (e) {
+            if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 1, 1); }
+            if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 1, 1); }
+            throw e;
+        }
+        const ret = wasm.capture_json(val3, val4, ptr0, len0, ptr1, len1);
+        deferred5_0 = ret[0];
+        deferred5_1 = ret[1];
+        return getStringFromWasm0(ret[0], ret[1]);
+    } finally {
+        wasm.__wbindgen_free(deferred5_0, deferred5_1, 1);
+    }
+}
+
+/**
  * Exact-name lookup, matching the app's `getCoinByName`.
  * @param {string} name
  * @returns {string}
@@ -341,6 +375,42 @@ export function to_image_json(screen_x, screen_y, scale, tx, ty, rotation) {
         return getStringFromWasm0(ret[0], ret[1]);
     } finally {
         wasm.__wbindgen_free(deferred1_0, deferred1_1, 1);
+    }
+}
+
+/**
+ * Pixels-per-mm for a verbal (map-scale) calibration.
+ * @param {number} screen_distance
+ * @param {string} screen_unit
+ * @param {number} real_distance
+ * @param {string} real_unit
+ * @param {number} image_width
+ * @returns {string}
+ */
+export function verbal_scale_json(screen_distance, screen_unit, real_distance, real_unit, image_width) {
+    let deferred6_0;
+    let deferred6_1;
+    try {
+        const val3 = +screen_distance;
+        const val4 = +real_distance;
+        const val5 = +image_width;
+        let ptr0, len0, ptr1, len1;
+        try {
+            ptr0 = passStringToWasm0(screen_unit, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+            len0 = WASM_VECTOR_LEN;
+            ptr1 = passStringToWasm0(real_unit, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+            len1 = WASM_VECTOR_LEN;
+        } catch (e) {
+            if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 1, 1); }
+            if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 1, 1); }
+            throw e;
+        }
+        const ret = wasm.verbal_scale_json(val3, ptr0, len0, val4, ptr1, len1, val5);
+        deferred6_0 = ret[0];
+        deferred6_1 = ret[1];
+        return getStringFromWasm0(ret[0], ret[1]);
+    } finally {
+        wasm.__wbindgen_free(deferred6_0, deferred6_1, 1);
     }
 }
 

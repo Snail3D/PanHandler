@@ -8,7 +8,9 @@ import init, {
   build_bundle_json,
   detect_polygon_json,
   fit_coin_json,
+  capture_json,
   level_json,
+  verbal_scale_json,
   read_session_json,
   snap_json,
   theme_json,
@@ -53,6 +55,14 @@ const state = {
   view: { scale: 1, offsetX: 0, offsetY: 0, dpr: 1 },
   labelTarget: null,
   bundle: null,
+  // Live camera
+  stream: null,
+  // Rolling samples for the app's stability check.
+  recentTilts: [],
+  recentAccel: [],
+  holdingShutter: false,
+  // Map-scale calibration, when the user is not using a coin.
+  mapScale: null,
 };
 
 // ---------------------------------------------------------------- screens
@@ -758,7 +768,10 @@ function setMode(mode) {
 }
 
 function wire() {
-  $('screen-quote').addEventListener('click', () => show('screen-camera'));
+  $('screen-quote').addEventListener('click', () => {
+    show('screen-camera');
+    startCamera();
+  });
 
   const onFile = async (event) => {
     const file = event.target.files?.[0];
@@ -799,8 +812,27 @@ function wire() {
     openSheet('sheet-coin');
   });
   $('cal-help').addEventListener('click', () => openSheet('sheet-help'));
+  $('cal-map').addEventListener('click', () => openSheet('sheet-map'));
+  $('map-close').addEventListener('click', () => closeSheet('sheet-map'));
+  $('map-save').addEventListener('click', () => {
+    const r = JSON.parse(verbal_scale_json(
+      Number($('map-screen').value) || 1,
+      $('map-screen-unit').value,
+      Number($('map-real').value) || 1,
+      $('map-real-unit').value,
+      state.image?.width ?? 780,
+    ));
+    if (!r.ok || !(r.pixels_per_mm > 0)) return;
+    state.pxPerMm = r.pixels_per_mm;
+    state.mapScale = { realUnit: $('map-real-unit').value };
+    state.coinCircle = null;
+    $('cal-chip-text').textContent = `Map • ${$('map-real').value}${$('map-real-unit').value}`;
+    closeSheet('sheet-map');
+    show('screen-measure');
+    requestAnimationFrame(() => { paintMeasure(); refreshReadings(); });
+  });
   $('cal-lock').addEventListener('click', () => {
-    if (!state.coinCircle) {
+    if (!state.coinCircle && !state.mapScale) {
       $('cal-status').textContent = 'Tap the coin first';
       $('cal-status').className = 'cal-status failed';
       return;
@@ -859,11 +891,68 @@ function wire() {
     if ($('screen-measure').classList.contains('active')) { paintMeasure(); refreshReadings(); }
   });
 
+  // ---------------------------------------------------------------- live camera
+  //
+  // The app shows a live preview and auto-captures when the phone is square-on and still.
+  // getUserMedia gives the same thing in the browser; the frame is grabbed to a canvas so
+  // the rest of the flow (calibration, measuring) works identically.
+  const video = $('camera-video');
+
+  const startCamera = async () => {
+    if (state.stream || !navigator.mediaDevices?.getUserMedia) return;
+    try {
+      state.stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: 'environment' }, width: { ideal: 3024 } },
+        audio: false,
+      });
+      video.srcObject = state.stream;
+      video.hidden = false;
+      await video.play().catch(() => {});
+    } catch {
+      // No camera (or refused): the file pickers still work, which is the desktop path.
+      video.hidden = true;
+    }
+  };
+
+  /** Grabs the current video frame as a photo, the way the shutter does. */
+  const grabFrame = async () => {
+    if (!state.stream || !video.videoWidth) return null;
+    const canvas = document.createElement('canvas');
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    canvas.getContext('2d').drawImage(video, 0, 0);
+    const blob = await new Promise((r) => canvas.toBlob(r, 'image/jpeg', 0.95));
+    if (!blob) return null;
+    return loadImage(new File([blob], 'capture.jpg', { type: 'image/jpeg' }));
+  };
+
+  const beginCalibration = (img) => {
+    state.image = img;
+    state.coinCircle = null;
+    state.pxPerMm = 0;
+    state.measurements = [];
+    state.points = [];
+    state.transform = { scale: 1, translateX: 0, translateY: 0, rotation: 0 };
+    $('cal-status').textContent = "Match the coin's outer edge";
+    $('cal-status').className = 'cal-status';
+    $('cal-zoom').textContent = '1.00×';
+    show('screen-calibrate');
+    requestAnimationFrame(paintCalibrate);
+  };
+
+  $('shutter').addEventListener('click', async () => {
+    const frame = await grabFrame();
+    if (frame) beginCalibration(frame);
+  });
+
   // The level: device tilt drives the bubble through the same maths as the app.
   const bubble = $('bubble');
   const guidanceEl = $('guidance');
   const applyLevel = (beta, gamma) => {
     const l = JSON.parse(level_json(beta, gamma));
+    state.recentTilts.push(l.tilt_degrees);
+    if (state.recentTilts.length > 10) state.recentTilts.shift();
+    updateAutoCapture(beta, gamma);
     bubble.style.transform = `translate(${l.bubble_x}px, ${l.bubble_y}px)`;
     bubble.style.boxShadow = `0 0 ${8 + l.glow * 22}px var(--bubble-glow)`;
     if (l.guidance) {
@@ -874,6 +963,20 @@ function wire() {
       guidanceEl.classList.add('show');
     } else {
       guidanceEl.classList.remove('show');
+    }
+  };
+
+  const updateAutoCapture = (beta, gamma) => {
+    const r = JSON.parse(capture_json(
+      beta, gamma,
+      JSON.stringify(state.recentTilts),
+      JSON.stringify(state.recentAccel),
+    ));
+    const badge = $('auto-badge');
+    if (badge) badge.hidden = !(r.auto_capture || r.alignment === 'good');
+    if (r.auto_capture && state.holdingShutter) {
+      state.holdingShutter = false;
+      grabFrame().then((f) => f && beginCalibration(f));
     }
   };
 

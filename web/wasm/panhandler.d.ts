@@ -12,6 +12,11 @@ export function build_bundle_json(session_json: string, thickness_mm: number, ph
 export function calibration_from_fit_json(radius_px: number, coin_diameter_mm: number): string;
 
 /**
+ * Alignment and stability for the camera screen: the auto-capture decision.
+ */
+export function capture_json(beta: number, gamma: number, recent_tilts_json: string, recent_accel_json: string): string;
+
+/**
  * Exact-name lookup, matching the app's `getCoinByName`.
  */
 export function coin_by_name_json(name: string): string;
@@ -79,6 +84,11 @@ export function theme_json(index: number): string;
 export function to_image_json(screen_x: number, screen_y: number, scale: number, tx: number, ty: number, rotation: number): string;
 
 /**
+ * Pixels-per-mm for a verbal (map-scale) calibration.
+ */
+export function verbal_scale_json(screen_distance: number, screen_unit: string, real_distance: number, real_unit: string, image_width: number): string;
+
+/**
  * The version this build reports, so the web app can show it and refuse a stale cache.
  */
 export function version(): string;
@@ -89,6 +99,7 @@ export interface InitOutput {
     readonly memory: WebAssembly.Memory;
     readonly build_bundle_json: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number];
     readonly calibration_from_fit_json: (a: number, b: number) => [number, number];
+    readonly capture_json: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
     readonly coin_by_name_json: (a: number, b: number) => [number, number];
     readonly coins_json: () => [number, number];
     readonly detect_polygon_json: (a: number, b: number, c: number, d: number) => [number, number];
@@ -101,6 +112,7 @@ export interface InitOutput {
     readonly snap_json: (a: number, b: number, c: number, d: number) => [number, number];
     readonly theme_json: (a: number) => [number, number];
     readonly to_image_json: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
+    readonly verbal_scale_json: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number];
     readonly version: () => [number, number];
     readonly __wbindgen_externrefs: WebAssembly.Table;
     readonly __wbindgen_malloc: (a: number, b: number) => number;

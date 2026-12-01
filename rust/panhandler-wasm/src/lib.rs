@@ -175,6 +175,35 @@ pub fn level_json(beta: f64, gamma: f64) -> String {
     json(&panhandler_core::level::read_level(beta, gamma))
 }
 
+/// Alignment and stability for the camera screen: the auto-capture decision.
+#[wasm_bindgen]
+pub fn capture_json(beta: f64, gamma: f64, recent_tilts_json: &str, recent_accel_json: &str) -> String {
+    let tilts: Vec<f64> = serde_json::from_str(recent_tilts_json).unwrap_or_default();
+    let accel: Vec<f64> = serde_json::from_str(recent_accel_json).unwrap_or_default();
+    let level = panhandler_core::level::read_level(beta, gamma);
+    let stable = panhandler_core::level::is_stable(&tilts, &accel);
+    json(&serde_json::json!({
+        "ok": true,
+        "alignment": level.alignment,
+        "stable": stable,
+        "auto_capture": panhandler_core::level::should_auto_capture(&level, stable),
+    }))
+}
+
+/// Pixels-per-mm for a verbal (map-scale) calibration.
+#[wasm_bindgen]
+pub fn verbal_scale_json(screen_distance: f64, screen_unit: &str, real_distance: f64, real_unit: &str, image_width: f64) -> String {
+    use panhandler_core::calibrate::VerbalScale;
+    use panhandler_core::geometry::Unit;
+    let s = VerbalScale {
+        screen_distance,
+        screen_unit: Unit::from_str_lossy(screen_unit),
+        real_distance,
+        real_unit: Unit::from_str_lossy(real_unit),
+    };
+    json(&serde_json::json!({ "ok": true, "pixels_per_mm": s.pixels_per_mm(image_width) }))
+}
+
 /// Screen → image coordinates under a pinch/pan/rotate transform.
 #[wasm_bindgen]
 pub fn to_image_json(screen_x: f64, screen_y: f64, scale: f64, tx: f64, ty: f64, rotation: f64) -> String {

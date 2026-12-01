@@ -18,6 +18,16 @@ pub const BUBBLE_DEGREES_PER_EDGE: f64 = 15.0;
 pub const GLOW_RADIUS: f64 = 15.0;
 /// Above this tilt the user gets a nudge.
 pub const GUIDANCE_TILT: f64 = 5.0;
+/// `good` needs the bubble within 6 pt and tilt under 1.5° (~1 mm on a typical phone).
+pub const GOOD_BUBBLE_PT: f64 = 6.0;
+pub const GOOD_TILT_DEG: f64 = 1.5;
+/// `warning` is within 12 pt and 5°.
+pub const WARNING_BUBBLE_PT: f64 = 12.0;
+pub const WARNING_TILT_DEG: f64 = 5.0;
+/// Auto-capture needs the last angles to vary by at most this much…
+pub const STABLE_ANGLE_SPREAD_DEG: f64 = 1.5;
+/// …and the last accelerations to vary by at most this much.
+pub const STABLE_MOTION_SPREAD: f64 = 0.2;
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
 pub struct Level {
@@ -32,6 +42,16 @@ pub struct Level {
     pub horizontal: bool,
     /// The nudge to show, if any.
     pub guidance: Option<&'static str>,
+    /// How close to square-on the phone is: the app's three-step read.
+    pub alignment: Alignment,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Alignment {
+    Good,
+    Warning,
+    Bad,
 }
 
 /// Reads a level from the device's tilt angles.
@@ -70,7 +90,42 @@ pub fn read_level(beta: f64, gamma: f64) -> Level {
         glow,
         horizontal,
         guidance: guidance(beta, gamma, tilt, horizontal),
+        alignment: align((x * x + y * y).sqrt(), tilt),
     }
+}
+
+/// The app's alignment read: `good` within 6 pt and 1.5°, `warning` within 12 pt and 5°.
+pub fn align(bubble_distance_pt: f64, tilt_degrees: f64) -> Alignment {
+    if bubble_distance_pt <= GOOD_BUBBLE_PT && tilt_degrees <= GOOD_TILT_DEG {
+        Alignment::Good
+    } else if bubble_distance_pt <= WARNING_BUBBLE_PT && tilt_degrees <= WARNING_TILT_DEG {
+        Alignment::Warning
+    } else {
+        Alignment::Bad
+    }
+}
+
+/// Whether the phone has held still long enough to auto-capture.
+///
+/// `recent_tilts` and `recent_accelerations` are the app's rolling samples (it keeps ten).
+/// Both spreads must be inside their threshold, and at least three samples of each are
+/// required before it will say yes.
+pub fn is_stable(recent_tilts: &[f64], recent_accelerations: &[f64]) -> bool {
+    if recent_tilts.len() < 3 || recent_accelerations.len() < 3 {
+        return false;
+    }
+    let spread = |xs: &[f64]| {
+        let max = xs.iter().cloned().fold(f64::MIN, f64::max);
+        let min = xs.iter().cloned().fold(f64::MAX, f64::min);
+        max - min
+    };
+    spread(recent_tilts) <= STABLE_ANGLE_SPREAD_DEG
+        && spread(recent_accelerations) <= STABLE_MOTION_SPREAD
+}
+
+/// Auto-capture fires when the photo is square-on and the phone is still.
+pub fn should_auto_capture(level: &Level, stable: bool) -> bool {
+    level.alignment == Alignment::Good && stable && level.horizontal
 }
 
 /// The app's nudge strings, in its priority order.
@@ -141,6 +196,32 @@ mod tests {
         assert!(!l.horizontal);
         assert_eq!(l.tilt_degrees, 0.0);
         assert_eq!(l.guidance, None);
+    }
+
+    #[test]
+    fn alignment_reads_like_the_app() {
+        assert_eq!(align(0.0, 0.0), Alignment::Good);
+        assert_eq!(align(6.0, 1.5), Alignment::Good);
+        assert_eq!(align(7.0, 1.5), Alignment::Warning);
+        assert_eq!(align(12.0, 5.0), Alignment::Warning);
+        assert_eq!(align(13.0, 0.0), Alignment::Bad);
+    }
+
+    #[test]
+    fn stability_needs_three_samples_of_each() {
+        assert!(!is_stable(&[0.0, 0.1], &[0.0, 0.0, 0.0]));
+        assert!(is_stable(&[0.0, 0.5, 1.0], &[0.01, 0.05, 0.02]));
+        assert!(!is_stable(&[0.0, 2.0, 0.0], &[0.0, 0.0, 0.0]));
+        assert!(!is_stable(&[0.0, 0.0, 0.0], &[0.0, 0.5, 0.0]));
+    }
+
+    #[test]
+    fn auto_capture_needs_good_alignment_and_stillness() {
+        let flat = read_level(0.0, 0.0);
+        assert!(should_auto_capture(&flat, true));
+        assert!(!should_auto_capture(&flat, false));
+        let tilted = read_level(8.0, 0.0);
+        assert!(!should_auto_capture(&tilted, true));
     }
 
     #[test]

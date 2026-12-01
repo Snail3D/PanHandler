@@ -165,3 +165,20 @@ bubble feeds the same `read_level` so one code path decides.
    two's `pointerdown` is processed. Hold the pan back until a second finger is ruled out.
 3. **`singleFingerPan: true` made every touch a pan**, so the tap-to-fit coin handler never
    fired. A short press is a tap even on a surface that also pans.
+
+## Live camera, auto-capture and every calibration mode
+
+- **Live preview** — `getUserMedia` with `facingMode: environment`, the shutter grabs the
+  current frame, and the file pickers remain for desktop.
+- **Auto-capture** (`level.rs`) — `align()` gives the app's three-step read (`good` within
+  6 pt and 1.5°, `warning` within 12 pt and 5°), `is_stable()` needs three samples with
+  angle spread ≤ 1.5° and acceleration spread ≤ 0.2, and `should_auto_capture()` fires when
+  the phone is square-on, still and looking down.
+- **Map scale** (`calibrate.rs`) — `VerbalScale` reproduces `calculatePixelsPerUnitFromScale`
+  with the app's 10.8 cm / 4.25 in screen width and 2× density; distances format with the
+  app's K/M/B suffixes. Reachable from the 🗺 button on the calibration screen.
+- **Blueprint** — `BlueprintScale` gives the ratio and pixels-per-unit.
+
+`web/deploy.sh` also checks every `$('id')` in `app.js` exists in `index.html` before
+uploading: a single missing id throws inside `wire()` and blanks the whole page, which is
+how the `cal-help` button took the site down once.

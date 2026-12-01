@@ -5,6 +5,7 @@
 //! this crate is the same behaviour in Rust so the web app, the CLI and any native front end
 //! share one implementation.
 
+pub mod calibrate;
 pub mod coins;
 pub mod fit;
 pub mod format;

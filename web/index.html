@@ -24,6 +24,10 @@
 <!-- Camera screen -->
 <section id="screen-camera" class="screen camera">
   <div id="camera-feed" class="camera-feed"></div>
+  <video id="camera-video" class="camera-video" playsinline muted autoplay></video>
+  <div class="auto-badge" id="auto-badge" hidden>
+    <span class="dot"></span>AUTO
+  </div>
 
   <!-- Level + crosshair overlay, tinted by the session theme -->
   <div class="reticle" id="reticle" aria-hidden="true">
@@ -76,6 +80,7 @@
         <small id="cal-coin-dia">24.26 mm</small>
       </div>
       <button id="cal-help" class="icon ghost" aria-label="Help">?</button>
+      <button id="cal-map" class="icon ghost" aria-label="Map scale">🗺</button>
     </div>
 
     <p class="cal-status" id="cal-status">Match the coin's outer edge</p>
@@ -142,6 +147,28 @@
     </header>
     <input id="coin-search" class="search" type="search" placeholder="Search coins…" autocomplete="off">
     <div id="coin-list" class="coin-list"></div>
+  </div>
+</section>
+
+<!-- Map scale -->
+<section id="sheet-map" class="sheet">
+  <div class="sheet-inner compact">
+    <header class="sheet-head">
+      <h2>Map Scale</h2>
+      <button id="map-close" class="icon ghost" aria-label="Close">✕</button>
+    </header>
+    <p class="fine" style="margin:0 0 12px">How much on screen equals how much in the world.</p>
+    <div class="map-row">
+      <input id="map-screen" type="number" inputmode="decimal" value="10" step="0.1" min="0.1">
+      <select id="map-screen-unit"><option value="cm">cm</option><option value="in">in</option></select>
+      <span class="map-eq">=</span>
+      <input id="map-real" type="number" inputmode="decimal" value="1" step="0.1" min="0.1">
+      <select id="map-real-unit">
+        <option value="km">km</option><option value="m">m</option>
+        <option value="mi">mi</option><option value="ft">ft</option>
+      </select>
+    </div>
+    <button id="map-save" class="lockin">Use This Scale</button>
   </div>
 </section>
 
