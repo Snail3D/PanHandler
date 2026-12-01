@@ -175,6 +175,25 @@ pub fn level_json(beta: f64, gamma: f64) -> String {
     json(&panhandler_core::level::read_level(beta, gamma))
 }
 
+/// The vibration pattern for a tool switch, in the Vibration API's flat form.
+#[wasm_bindgen]
+pub fn haptic_json(mode: &str) -> String {
+    use panhandler_core::geometry::MeasurementMode;
+    use panhandler_core::haptics;
+    let pattern = match mode {
+        "success" => haptics::success(),
+        "warning" => haptics::warning(),
+        "lockin" => haptics::lock_in(),
+        "distance" => haptics::mode_pattern(MeasurementMode::Distance),
+        "angle" => haptics::mode_pattern(MeasurementMode::Angle),
+        "circle" => haptics::mode_pattern(MeasurementMode::Circle),
+        "rectangle" => haptics::mode_pattern(MeasurementMode::Rectangle),
+        "freehand" => haptics::mode_pattern(MeasurementMode::Freehand),
+        _ => haptics::mode_pattern(MeasurementMode::Polygon),
+    };
+    json(&serde_json::json!({ "ok": true, "vibrate": haptics::as_vibration(pattern) }))
+}
+
 /// Alignment and stability for the camera screen: the auto-capture decision.
 #[wasm_bindgen]
 pub fn capture_json(beta: f64, gamma: f64, recent_tilts_json: &str, recent_accel_json: &str) -> String {

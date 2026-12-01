@@ -9,6 +9,7 @@ import init, {
   detect_polygon_json,
   fit_coin_json,
   capture_json,
+  haptic_json,
   level_json,
   verbal_scale_json,
   read_session_json,
@@ -70,6 +71,14 @@ const state = {
 function show(id) {
   for (const s of document.querySelectorAll('.screen')) s.classList.toggle('active', s.id === id);
 }
+/** The app's haptics, replayed through the Vibration API where it exists. */
+function buzz(kind) {
+  try {
+    const r = JSON.parse(haptic_json(kind));
+    if (r.ok && navigator.vibrate) navigator.vibrate(r.vibrate);
+  } catch { /* no vibration: silent */ }
+}
+
 const openSheet = (id) => $(id).classList.add('open');
 const closeSheet = (id) => $(id).classList.remove('open');
 
@@ -201,6 +210,7 @@ function fitCoinAt(point) {
   state.pxPerMm = (r.r * 2) / state.coin.diameter;
   $('cal-status').textContent = `${state.pxPerMm.toFixed(3)} px/mm · tap to redo`;
   $('cal-status').className = 'cal-status found';
+  buzz('success');
   paintCalibrate();
 }
 
@@ -341,6 +351,22 @@ function refreshReadings() {
 
     labels.append(el);
   });
+}
+
+/** The measurement point under a screen position, if any. */
+function hitPoint(clientX, clientY) {
+  const canvas = $('measure-canvas');
+  const rect = canvas.getBoundingClientRect();
+  const x = clientX - rect.left;
+  const y = clientY - rect.top;
+  for (let i = state.measurements.length - 1; i >= 0; i--) {
+    const m = state.measurements[i];
+    for (let j = 0; j < m.points.length; j++) {
+      const c = toCanvas(m.points[j]);
+      if (Math.hypot(c.x - x, c.y - y) < 18) return { measurement: i, point: j };
+    }
+  }
+  return null;
 }
 
 /** The measurement whose badge is under a screen point, if any. */
@@ -555,6 +581,30 @@ function beginMeasureCanvas() {
     },
   });
 
+  // Dragging an existing point edits the measurement, as the app's edit mode does.
+  let moving = null;
+  canvas.addEventListener('pointerdown', (event) => {
+    if (!state.image || event.isPrimary === false) return;
+    const hit = hitPoint(event.clientX, event.clientY);
+    if (!hit) return;
+    moving = hit;
+    event.stopPropagation();
+  }, { capture: true });
+  canvas.addEventListener('pointermove', (event) => {
+    if (!moving) return;
+    const m = state.measurements[moving.measurement];
+    if (!m) { moving = null; return; }
+    m.points[moving.point] = toImage(event.clientX, event.clientY, canvas);
+    refreshReadings();
+    paintMeasure();
+  }, { capture: true });
+  canvas.addEventListener('pointerup', () => {
+    if (!moving) return;
+    moving = null;
+    buzz('success');
+    refreshReadings();
+  }, { capture: true });
+
   // Freehand is a drag, so it keeps its own pointer tracking on top of the gesture layer.
   let tracing = false;
   canvas.addEventListener('pointerdown', (event) => {
@@ -596,6 +646,7 @@ function completeMeasurement(closed = true) {
   // Four connected distance lines that close become one polygon, as in the app.
   if (m.mode === 'distance') mergePolygon(m.id);
 
+  buzz('success');
   refreshReadings();
   paintMeasure();
 }
@@ -751,6 +802,7 @@ function download(filename, body, mime) {
 // ---------------------------------------------------------------- wiring
 
 function setMode(mode) {
+  if (state.mode !== mode) buzz(mode);
   state.mode = mode;
   state.points = [];
   state.cursor = null;
@@ -838,6 +890,7 @@ function wire() {
       return;
     }
     $('cal-chip-text').textContent = `${state.coin.name} • ${state.coin.diameter}mm`;
+    buzz('lockin');
     show('screen-measure');
     requestAnimationFrame(() => { paintMeasure(); refreshReadings(); });
   });

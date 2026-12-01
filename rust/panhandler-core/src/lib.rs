@@ -10,6 +10,7 @@ pub mod coins;
 pub mod fit;
 pub mod format;
 pub mod geometry;
+pub mod haptics;
 pub mod level;
 pub mod measure;
 pub mod snap;

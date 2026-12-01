@@ -9,6 +9,7 @@ export const coins_json: () => [number, number];
 export const detect_polygon_json: (a: number, b: number, c: number, d: number) => [number, number];
 export const fit_coin_json: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
 export const format_length_json: (a: number, b: number, c: number, d: number, e: number) => [number, number];
+export const haptic_json: (a: number, b: number) => [number, number];
 export const level_json: (a: number, b: number) => [number, number];
 export const palette_json: (a: number, b: number) => [number, number];
 export const read_session_json: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];

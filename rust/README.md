@@ -182,3 +182,11 @@ bubble feeds the same `read_level` so one code path decides.
 `web/deploy.sh` also checks every `$('id')` in `app.js` exists in `index.html` before
 uploading: a single missing id throws inside `wire()` and blanks the whole page, which is
 how the `cal-help` button took the site down once.
+
+## Haptics and point editing
+
+- **`haptics.rs`** — the app's per-tool bursts (Sonic Spin Dash, Hadouken, Pac-Man, Tetris,
+  Mario Paint), the success and warning buzzes, and the calibration "lock in" flourish, each
+  expressed as timed pairs and converted to the Vibration API's flat form.
+- **Point dragging** — press a measurement's point and move it; the reading updates live
+  through the Rust engine, as the app's edit mode does.

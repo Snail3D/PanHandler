@@ -46,6 +46,11 @@ export function fit_coin_json(rgba: Uint8Array | number[], width: number, height
 export function format_length_json(value: number, unit: string, system: string): string;
 
 /**
+ * The vibration pattern for a tool switch, in the Vibration API's flat form.
+ */
+export function haptic_json(mode: string): string;
+
+/**
  * The camera level from device tilt: bubble position, glow and the nudge to show.
  */
 export function level_json(beta: number, gamma: number): string;
@@ -105,6 +110,7 @@ export interface InitOutput {
     readonly detect_polygon_json: (a: number, b: number, c: number, d: number) => [number, number];
     readonly fit_coin_json: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
     readonly format_length_json: (a: number, b: number, c: number, d: number, e: number) => [number, number];
+    readonly haptic_json: (a: number, b: number) => [number, number];
     readonly level_json: (a: number, b: number) => [number, number];
     readonly palette_json: (a: number, b: number) => [number, number];
     readonly read_session_json: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];

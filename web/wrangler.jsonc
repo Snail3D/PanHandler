@@ -1,7 +1,7 @@
 {
   "$schema": "../node_modules/wrangler/config-schema.json",
   "name": "panhandler",
+  "pages_build_output_dir": ".",
   "compatibility_date": "2026-11-30",
-  "observability": { "enabled": true },
-  "assets": { "directory": "." }
+  "observability": { "enabled": true }
 }
