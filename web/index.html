@@ -150,6 +150,24 @@
   </div>
 </section>
 
+<!-- Photo type: the app's two calibration routes -->
+<section id="sheet-photo-type" class="sheet">
+  <div class="sheet-inner compact">
+    <header class="sheet-head">
+      <h2>Choose Your Calibration</h2>
+      <button id="phototype-close" class="icon ghost" aria-label="Close">✕</button>
+    </header>
+    <button class="type-row" data-type="coin">
+      <span class="type-icon">◉</span>
+      <span class="type-text"><strong>Coin Reference</strong><small>Classic calibration with a coin</small></span>
+    </button>
+    <button class="type-row" data-type="known">
+      <span class="type-icon">🗺</span>
+      <span class="type-text"><strong>Known Scale Mode</strong><small>For aerial photos, blueprints, and more</small></span>
+    </button>
+  </div>
+</section>
+
 <!-- Map scale -->
 <section id="sheet-map" class="sheet">
   <div class="sheet-inner compact">
@@ -172,21 +190,75 @@
   </div>
 </section>
 
-<!-- Help -->
+<!-- Help: the app's sections, in its order -->
 <section id="sheet-help" class="sheet">
   <div class="sheet-inner">
     <header class="sheet-head">
-      <h2>How to Measure</h2>
+      <h2>How to Use PanHandler</h2>
       <button id="help-close" class="icon ghost" aria-label="Close">✕</button>
     </header>
-    <ol class="help-list">
-      <li><strong>Place a coin</strong> flat on the surface, beside what you are measuring.</li>
-      <li><strong>Photograph</strong> straight down, with the coin and the object both in frame.</li>
-      <li><strong>Pick the coin</strong> and match its outer edge to the circle.</li>
-      <li><strong>Measure</strong>: two taps for a distance, three for an angle, drag for a box or circle, trace for freehand.</li>
-      <li><strong>Swipe the tool row</strong> to change tools. Lines snap to horizontal and vertical.</li>
-      <li><strong>Four connected lines</strong> that close on themselves become one polygon.</li>
-    </ol>
+
+    <details class="help-section" open>
+      <summary>📸 Step 1: Take a Perfect Photo</summary>
+      <ul>
+        <li>Place your object and the coin flat in the same photo.</li>
+        <li>Shoot straight down from above, not at an angle.</li>
+        <li><strong>AUTO LEVEL</strong> — position the object and coin in frame, then level the
+          phone to auto-capture.</li>
+        <li>Everything must be in focus; blur costs accuracy.</li>
+      </ul>
+    </details>
+
+    <details class="help-section">
+      <summary>🪙 Step 2: Calibrate with Coin</summary>
+      <ul>
+        <li>Pick your coin from the list — the diameter is what sets the scale.</li>
+        <li>Tap the coin in the photo and its edge is found for you.</li>
+        <li>No coin handy? Use <strong>Map Scale</strong> for aerial photos and blueprints.</li>
+      </ul>
+    </details>
+
+    <details class="help-section">
+      <summary>📏 Step 3: Place Measurements</summary>
+      <ul>
+        <li><strong>Box</strong> — tap two opposite corners.</li>
+        <li><strong>Circle</strong> — tap the centre, then the edge.</li>
+        <li><strong>Angle</strong> — three taps: arm, vertex, arm.</li>
+        <li><strong>Free</strong> — trace a path; it closes into a shape.</li>
+        <li>Lines snap to horizontal and vertical. Four connected lines that close become a polygon.</li>
+      </ul>
+    </details>
+
+    <details class="help-section">
+      <summary>📦 Volume Calculation</summary>
+      <ul>
+        <li>Tap a measurement's label, enter a depth, and the area becomes a volume.</li>
+      </ul>
+    </details>
+
+    <details class="help-section">
+      <summary>✏️ Move &amp; Edit Measurements</summary>
+      <ul>
+        <li>Drag any point to adjust it — the reading updates live.</li>
+        <li>Tap a label to rename it or delete the measurement.</li>
+      </ul>
+    </details>
+
+    <details class="help-section">
+      <summary>💾 Save &amp; Share</summary>
+      <ul>
+        <li><strong>Share</strong> sends the photo with your measurements drawn on it.</li>
+        <li><strong>CAD</strong> writes a millimetre DXF plus a SolidCraft build script.</li>
+      </ul>
+    </details>
+
+    <details class="help-section">
+      <summary>🎮 Navigation &amp; Controls</summary>
+      <ul>
+        <li>Pinch to zoom the photo, two fingers to rotate, one finger to pan.</li>
+        <li>Swipe the tool row to cycle tools.</li>
+      </ul>
+    </details>
   </div>
 </section>
 

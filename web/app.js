@@ -921,7 +921,15 @@ function wire() {
   $('act-cad').addEventListener('click', showExport);
 
   $('cam-help').addEventListener('click', () => openSheet('sheet-help'));
-  $('cam-coin').addEventListener('click', () => { renderCoinList(); openSheet('sheet-coin'); });
+  $('cam-coin').addEventListener('click', () => openSheet('sheet-photo-type'));
+  $('phototype-close').addEventListener('click', () => closeSheet('sheet-photo-type'));
+  for (const row of document.querySelectorAll('.type-row')) {
+    row.addEventListener('click', () => {
+      closeSheet('sheet-photo-type');
+      if (row.dataset.type === 'coin') { renderCoinList(); openSheet('sheet-coin'); }
+      else openSheet('sheet-map');
+    });
+  }
 
   $('coin-close').addEventListener('click', () => closeSheet('sheet-coin'));
   $('coin-search').addEventListener('input', (e) => renderCoinList(e.target.value));
